@@ -240,7 +240,7 @@ material, region)`.
 - Batch counts are reported in the performance readout (§20).
 
 Buildings and other kinds with few, individually animated objects use **single instances** (`InstanceCreate`) with
-instance uniforms instead (§13).
+their per-object values in shared material copies instead (§7.4, §13).
 
 ### 4.3 Regions [draft]
 
@@ -531,8 +531,17 @@ follows whichever it is.
 | goods | — | x = flags |
 | particles | rgba = colour × opacity | xy = atlas cell, z = size, w = rotation or stretch |
 
-Buildings and other single instances use instance uniforms (Godot allows 16 per shader): colour-map offset, clip
-height in model space and side, construction stage, two animation layers (§13).
+Buildings and other single instances take their per-object values from **copies of their materials**, not from Godot's
+instance uniforms [implemented, sadk-remake]: Godot reserves `MAX_INSTANCE_UNIFORM_INDICES` = 16 slots of its global
+shader buffer for every instance whose material has an instance uniform, however many it uses
+(`global_shader_parameters_instance_allocate`, drivers/gles3 and renderer_rd material storage), and the buffer holds 65536
+slots on Forward+ but only the hardware's uniform buffer on the compatibility renderer (4096 on lavapipe): a grown C01
+village (several LOD part instances per building) ran out there. A value with few settings shares one copy per value:
+the colour-map offset per variation slot (`BuildingPart.WholeWith`), the construction frame's and the ship frame's stage
+(`BuildingVisual.FrameAt`, `ShipFrames`), the military flag's owner colour (`BuildingVisuals.FlagMaterial`); a cut
+building (rising, or an upgrade's old building) draws with copies of its cut materials of its own while the cut lasts
+(clip height in model space and side, `BuildingParts`); the particles' volume box comes from the effect's material and
+the emitter's height, which the process shader hands every particle in `CUSTOM.z`. Two animation layers (§13).
 
 **Normal length**: the original's normals are `1/s` long for a model of scale `s` (RE §3, RR §3). Instead of a
 material uniform per scale (the viewer's `normal_scale`), the light include derives `s` from the instance matrix's
@@ -1303,8 +1312,7 @@ instead of 0.25), and the final pixel colour is known only after Godot's light p
 ## 13. Buildings [draft]
 
 A few hundred per map, few enough for each building to be a node tree of its own: `MeshInstance3D` parts on a
-`Skeleton3D`, driven by an `AnimationPlayer`, with instance uniforms (`SetInstanceShaderParameter`) for the per-building
-values; it is then also the building's inspectable node (§4.6). The thousands of settlers, soldiers and animals keep
+`Skeleton3D`, driven by an `AnimationPlayer`, with material copies for the per-building values (§7.4); it is then also the building's inspectable node (§4.6). The thousands of settlers, soldiers and animals keep
 the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-15] The parts:
 
 - **House**: `house_shader.fx` RenderHouse (RE §3.9): per-vertex light, light map blended by `saturate(1.5 − D)`,
@@ -1356,7 +1364,8 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
   to each vertex's first bone; the `LOD0` part through visibility ranges (part 0 only by default, the original's hard
   switch, a variant with hysteresis, or the LOD part only; the setting `<Buildings lod="Part0|ByDistance|
   ByDistanceSmooth|LastPart">`, default Part0, in the Options' Graphics tab; the building gallery's switch overrides it
-  until the setting changes). Materials are shared per texture pair, per-building values are instance uniforms; colour-variation slots
+  until the setting changes). Materials are shared per texture pair and per colour-variation slot, a cut building draws with copies of its own
+  (§7.4); colour-variation slots
   reuse the slot freed last.
 - **Shaders** (`shaders/buildings/`): house, house_cut (the cut by including `cut_none` or `cut_plane`, no define),
   frame (also ruins), decal, soldierflag; all write `FOG`. `sadk/light_original.gdshaderinc` is split into the model
