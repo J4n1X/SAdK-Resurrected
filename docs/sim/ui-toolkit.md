@@ -303,7 +303,9 @@ style 7 and every number above 12: the mapping is left alone; style 8: 136 × 22
 or pressed; styles 9, 10, 11: normal / hover / pressed at y 895 / 927 / 959, 64 × 20 at x 159 (style 9),
 64 × 20 at x 511 (style 10), 288 × 20 at x 223 (style 11). Style 12 uses the four XML mappings and does not
 read the Focus state: `mapping_marked` if marked, else `mapping_cursoroverandpressed` while `buttonPressed[0]`
-is set (also with the cursor outside), else `mapping_cursorover` while hovered (+0x144), else `mapping`.
+is set (also with the cursor outside), else `mapping_cursorover` while hovered (+0x144), else `mapping`. Without a
+`mapping` attribute those rectangles stay the zero ones of `Button::ctor` S 004b0e90 and replace the shape's own
+mapping all the same: the texture's corner texel (ingame-ui.md §3.2.1).
 In styles 0 to 11 a Focus state outside 0..2 changes nothing. Atlas for the numbered styles: `uiElements0`
 ([ingame-ui.md](ingame-ui.md) §3.2.1).
 

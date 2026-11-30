@@ -991,6 +991,20 @@ show the 1.5-unit facets.
   block at level 0 takes about 0.7 ms at Low, 2.7 ms at Moderate, 10 ms at Very high on a worker, once per claim or height
   change, no per-frame work. A kept block's level stays in the CPU cache as its wanted level: 46 KB at Low, 181 KB at
   Moderate, 713 KB at Very high per block.
+- **Layers laid on the ground follow the drawn level** [implemented, sadk-remake]. The streets, their crossings and door
+  paths and the street previews are laid once on the drawn surface, while every block is drawn at its level, stitched
+  and (refined) blended into the next level: a coarser level lies above the surface over concave ground (on
+  MP_2P_steinfjord by up to 7.5 units) and would cover them away from the eye, below it over convex ground. So each of
+  their vertices carries its offset from the surface on every level of the chain, its block, and for the faithful
+  levels 0 and 1 how far the original's stitch (an odd edge vertex takes the next level's edge, `FaithfulStitch`) moves
+  that level there per block side (`GroundLevels`, `CUSTOM0` to `CUSTOM3`); the terrain layer keeps a texture of one
+  texel per block with the level it is drawn at, that level's blend distances (the block's inner vertices') and its
+  faithful stitch bits (global `sadk_terrain_levels`, filled again in the frame a batch changes a block's level), and
+  the layer's vertex shader moves the vertex onto that level, stitched and blended as the terrain's vertices are
+  (`terrain/lod.gdshaderinc`). Against the terrain as drawn: exact on the faithful levels; within 0.016 units inside a
+  block and 0.08 along its edges on the refined ones (the blend factor taken at the vertex instead of interpolated
+  between the triangle's, the refined stitch), on hilly ground whose levels lie up to 2.3 units apart. The cost: about
+  as long again as laying the strip itself on the workers (0.6 to 2.5 µs per vertex), one texel fetch per vertex.
 
 ### 10.4 As built [implemented, sadk-remake 1135c7c]
 
@@ -1462,12 +1476,14 @@ deliberate omission, not a `[TODO]`; a mod that wants the ribbon draws its own.
 - **Layer**: `StreetLayer` (map layer order 450) keeps one `MeshInstance3D` per street and one per crossing, named by
   street id or crossing cell; texture sets 0 and 1; draw order through render priority. A street is rebuilt on its
   add, remove and upgrade and on `MapChanged(Heights)` under it, and all streets, crossings and door paths are
-  rebuilt when the terrain detail switches between the flat and the smooth surface. The rebuilds a frame's ticks ask
+  rebuilt when the terrain detail changes the surface or the chain of levels. The rebuilds a frame's ticks ask
   for are gathered (each street, crossing and door path once) and laid as one batch on the workers; the main thread
   swaps the finished meshes in, so a change shows a frame or a few later. `street.gdshader` applies a depth
   offset of 0.1 world units and the normal map; the parameters come from `graphics.xml` `<Street>`.
 - **The near-plane pull** (§8.2) is not reproduced as a depth shift: Godot draws opaque objects before transparent
-  ones, so a pull of several units would draw streets over settlers' feet, goods and buildings. A small offset alone
+  ones, so a pull of several units would draw streets over settlers' feet, goods and buildings. What the pull hides in
+  the original, the terrain's coarser levels away from the eye covering the strip, the remake avoids by moving every
+  street vertex onto the level the terrain draws under it (§10.3, `GroundLevels`). A small offset alone
   buries the original's flat 7-vertex crossing fan (radius 2.25, `BuildJunctionFan` S 006de590) where the ground
   bulges through it, leaving hard cut edges at junctions and harbour flags. So each fan triangle is split 6 × 6
   (`CrossingPieces`, the remake's own density), positions, normals and uv interpolated from the original's seven
@@ -1478,7 +1494,8 @@ deliberate omission, not a `[TODO]`; a mod that wants the ribbon draws its own.
   streets is upgraded while it exists (`PromoteStreetToKind1` S 0067f1a0); one made by an upgraded street stays plain,
   as in the original (`AttachFlagNodes` registers the node before attaching the street, `RegisterCrossing`
   S 006c3160), so a loaded match shows plain crossings between paved streets. The look setting `<Streets crossings>`
-  (`Paved`; default `Original`, principle 7) draws such a crossing with set 1 at once.
+  draws such a crossing with set 1 at once (`Paved`, the default by the maintainer's decision of 2026-11-30; `Original`
+  keeps the original's look, principle 7).
 - **Differences from the original**: the strip is a grid sampled from the heights, not the strip clipped against
   the terrain triangles; every flag node gets a crossing; the other streets at a node are rebuilt when its street
   count changes [inferred]; water streets are not drawn yet, sea routes by decision (above); the normal map's

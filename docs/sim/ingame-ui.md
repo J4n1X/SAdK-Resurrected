@@ -531,7 +531,15 @@ settles each.
 - States: normal, hover (Focus state 1), pressed (state 2), marked. With style 12 (the only style the shipped
   in-game layouts use, written `type="12"` or left as default) the sprite's source rectangle is `mapping`,
   `mapping_cursorover`, `mapping_cursoroverandpressed` or `mapping_marked`; a state without its own rectangle
-  uses `mapping` (the loader copies `mapping` into all four and then reads the overrides) [known] S 004afed0.
+  uses `mapping` (the loader copies `mapping` into all four and then reads the overrides) [known] S 004afed0. A
+  button without `mapping` keeps the zero rectangles of `Button::ctor` S 004b0e90 for those states, and the
+  `UpdateMapping` at the end of `LoadFromXml` puts the state's rectangle over the `<shape mapping>` that
+  `ShapedObject::LoadFromXml` S 004b5230 read first, so a style-12 button never shows its shape's mapping; the zero
+  rectangle gives all four corners the texture coordinates (0, 0) (`Shape::DrawQuad` S 004a88a0): the texture's
+  corner texel stretched, transparent in `ui_menus` and `ui_ingame5` [known]. The shipped layouts rely on it for the
+  quest log's rows (`questitemtemplate`, whose shape `ui_menus 10 10 11 11` is an opaque dark patch: nothing until
+  hovered or marked, nothing while pressed) and the sacrifice chooser's `entry`. `mapping_pressed`, which several
+  layouts carry, is read by nothing (the string is not in the executable) [known].
   The numbered styles 0..11 are fixed sprites in the atlas `uiElements0` with fixed pixel sizes, width × height
   (0: 208 × 32, 1: 152 × 22, 2: 224 × 19, 3: 152 × 20, 4 and 5: 224 × 24, 7: 32 × 208, 8: 136 × 22,
   9 and 10: 64 × 20, 11: 288 × 20 [known] S 004b0280; style 6 sets no size there), used by widgets that code
