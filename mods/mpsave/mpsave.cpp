@@ -36,8 +36,8 @@
 //           ticks on. The sub-tick counter is 0 on everyone at that point, so all games continue from the same
 //           state at the same tick.
 //      A save keeps who the local player is (Player::kind 2 local human / 3 remote human, Player::Store S 005be3c0;
-//      the lockstep checksum leaves it out, Player::StoreChecksum S 005be6e0), so after a load in a match each game
-//      makes its own player the local one again.
+//      the lockstep checksum leaves it out, Player::StoreChecksum S 005be6e0), so during a load in a match each game
+//      makes its own player the local one again, as soon as the player table is read (network_kinds).
 //      Who plays which of the save's players is decided by the host, by name (assign_players; AssignByName), and
 //      travels in the LOAD command as the player index of each of the six session slots. Every game writes those
 //      indices into its session's slots when it executes the command (apply_table), because the session's slots are
@@ -822,11 +822,12 @@ void load_now()
     say("mpsave: loaded \"%s\".", name.c_str());
 }
 
-// ── Players after a load ─────────────────────────────────────────────────────────────────────────────────────────
-// In a network match: our player (the player index of our slot, which the LOAD command set) is the local human, the
-// file's local human (whoever saved) a remote one. A human player of the file that no slot has stays kind 3: nothing
-// controls it.
-// Offline: the humans who are not there are handed to the AI (FormerHumans = ai) or left without a controller.
+// ── Players of a loaded save ─────────────────────────────────────────────────────────────────────────────────────
+// In a network match (network_kinds): our player (the player index of our slot, which the LOAD command set) is the
+// local human, the file's local human (whoever saved) a remote one. A human player of the file that no slot has stays
+// kind 3: nothing controls it.
+// Offline (activate_former_humans): the humans who are not there are handed to the AI (FormerHumans = ai) or left
+// without a controller.
 //
 // A save of a network match: SetupGameDialog::SetupSession S 004562d0 gives humans kind 2 and 3 and sets
 // MapInfo::bNetworkGame (+0x1ec) with SetNetworkGame(!NComm_Manager_IsRole0); a save keeps the flag (MapInfo::Store /
@@ -835,37 +836,54 @@ void load_now()
 // save checked have it 0, the network saves of 2026-10-12 have it 1.
 bool is_network_save(const game::NLogic::MapInfo *info) { return info && info->bNetworkGame != 0; }
 
-void fix_players()
+// Network match, as soon as the player table is read (load_player_table): the loaders and post-loads after it find
+// this game's own kinds, as in a save this game wrote itself. They build the local player's presentation from the
+// kinds: Building::PostLoad S 0055c260 announces every building (NotifyVillage_Slot08), and nMenu::Game::
+// OnBuildingCreated S 005ead80 -> OverlayPanel::CreateBuildingOverlay S 0061f980 gives a building its in-world marker
+// (name, productivity, soldiers) only when the owner has kind 2. Set after the load instead, the markers were the
+// saver's buildings' and this player's own had none (live 2026-11-30: a joiner after loading the host's autosave).
+void network_kinds(game::ai::player::PlayerTable *table)
 {
     game::NLogic::System *logic = *var::g_pGameSystem;
     Manager *m = manager();
-    if (!logic || !m) return;
-    bool offline = fn::NComm_Manager_IsRole0(m);
-    std::int32_t local = offline ? -1 : fn::NComm_Manager::GetLocalPlayerIndex(m, 0);
-    for (std::int32_t i = 0; i < 8; ++i) {
+    if (!logic || !m || fn::NComm_Manager_IsRole0(m)) return;
+    std::int32_t local = fn::NComm_Manager::GetLocalPlayerIndex(m, 0);
+    for (std::int32_t i = 0; i < kPlayers; ++i) {
         std::int32_t index = i;
-        game::ai::player::Player *p = fn::ai::player::PlayerTable::GetEntry(logic->playerTable, &index);
+        game::ai::player::Player *p = fn::ai::player::PlayerTable::GetEntry(table, &index);
         if (!p || !p->bActive) continue;
-        std::int32_t kind = p->kind;
-        if (!offline) {
-            kind = i == local ? kKindLocal : kind == kKindLocal ? kKindRemote : kind;
-        } else if (kind == kKindRemote && g_former_humans_ai && is_network_save(logic->mapInfo)) {
-            std::int32_t *start = logic->mapInfo->startPositionsFirst;
-            if (!start || logic->mapInfo->startPositionsLast - start < (i + 1) * 2) {
-                sadk::log("player %d: no start position, left without a controller", i);
-                continue;
-            }
-            // As ai_enable S 005b2660: only a player the AI does not run yet.
-            if (!logic->ai || !logic->ai->players[i] || logic->ai->players[i]->bActive) continue;
-            kind = kKindAi;
-        }
+        std::int32_t kind = i == local ? kKindLocal : p->kind == kKindLocal ? kKindRemote : p->kind;
         if (kind == p->kind) continue;
         p->kind = kind;
+        // What the next save writes for this player. The world's MapInfo is the save's: GameFile_LoadMap S 005aa7b0
+        // read it before the logic part.
+        if (logic->mapInfo) fn::NLogic::MapInfo::SetPlayerKind(logic->mapInfo, &index, &kind);
+    }
+}
+
+// Offline, after the load: NAI::System::ActivatePlayer needs the AI system, which the logic part loads late.
+void activate_former_humans()
+{
+    game::NLogic::System *logic = *var::g_pGameSystem;
+    Manager *m = manager();
+    if (!logic || !m || !fn::NComm_Manager_IsRole0(m) || !g_former_humans_ai || !is_network_save(logic->mapInfo)) return;
+    for (std::int32_t i = 0; i < kPlayers; ++i) {
+        std::int32_t index = i;
+        game::ai::player::Player *p = fn::ai::player::PlayerTable::GetEntry(logic->playerTable, &index);
+        if (!p || !p->bActive || p->kind != kKindRemote) continue;
+        std::int32_t *start = logic->mapInfo->startPositionsFirst;
+        if (!start || logic->mapInfo->startPositionsLast - start < (i + 1) * 2) {
+            sadk::log("player %d: no start position, left without a controller", i);
+            continue;
+        }
+        // As ai_enable S 005b2660: only a player the AI does not run yet.
+        if (!logic->ai || !logic->ai->players[i] || logic->ai->players[i]->bActive) continue;
+        std::int32_t kind = kKindAi;
+        p->kind = kind;
         fn::NLogic::MapInfo::SetPlayerKind(logic->mapInfo, &index, &kind);   // what the next save writes for this player
-        if (!offline) continue;
         // A network match does not shuffle start positions (SetupSession S 004562d0 clears the descriptor's +0x24),
         // so player i started at the map's start position i.
-        fn::NAI::System::ActivatePlayer(logic->ai, &p->index, logic->mapInfo->startPositionsFirst + i * 2, g_ai_level);
+        fn::NAI::System::ActivatePlayer(logic->ai, &p->index, start + i * 2, g_ai_level);
         sadk::log("player %d: was another human's, now an AI player (level %d)", i, g_ai_level);
     }
 }
@@ -890,13 +908,21 @@ void SADK_CDECL load_logic(void *stream)
     g_logic_loaded = true;
 }
 
+// The logic part's first loader after the random generator (GameFile_LoadLogic S 005a9db0, its only caller).
+using LoadPlayerTable = sadk::Hook<fn::ai::player::PlayerTable::Load>;
+void SADK_THISCALL load_player_table(game::ai::player::PlayerTable *table, std::int32_t *stream)
+{
+    LoadPlayerTable::original(table, stream);
+    network_kinds(table);
+}
+
 using FinishLoad = sadk::Hook<fn::GameFile_FinishLoad>;
 void SADK_CDECL finish_load(bool resume)
 {
     FinishLoad::original(resume);
     if (!g_logic_loaded) return;   // a map, not a save
     g_logic_loaded = false;
-    fix_players();
+    activate_former_humans();
 }
 
 // The session calls of the game screen's leave and enter (nMenu::Game::OnLeave S 005eb030, OnEnter S 005eed00) do
@@ -1243,13 +1269,14 @@ bool mpsave_start()
                sadk::patch_calls(fn::nMenu::Game::OnMenuComboSelected, fn::NComm_Manager_IsRole0,
                                  (void *)menu_is_offline, "mpsave: Save and Load open their panel in a network match", 2);
     int hooks = CanAdvanceTick::install(can_advance_tick) + LoadLogic::install(load_logic) +
-                FinishLoad::install(finish_load) + LoadMapInfo::install(load_map_info) +
+                LoadPlayerTable::install(load_player_table) + FinishLoad::install(finish_load) +
+                LoadMapInfo::install(load_map_info) +
                 StartPendingMap::install(start_pending_map) + DesyncDump::install(desync_dump) +
                 NetShutdown::install(net_shutdown) + BeginGameStarting::install(begin_game_starting) +
                 SendGameLoaded::install(send_game_loaded) + AdvanceNetTick::install(advance_net_tick);
     int events = sadk::events::on_frame(frame) + sadk::events::on_net_event(net_event) +
                  sadk::events::on_session_end(session_over);
-    bool ok = menu == 3 && hooks == 10 && events == 3;
+    bool ok = menu == 3 && hooks == 11 && events == 3;
     char absent[32] = "idle";
     if (g_former_humans_ai) std::snprintf(absent, sizeof absent, "AI, level %d", g_ai_level);
     char autosave_text[64] = "off";

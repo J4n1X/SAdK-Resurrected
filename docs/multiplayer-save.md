@@ -149,9 +149,19 @@ Loading into a running match needs no session data: the session of the running m
    after the load command. The host decides that mapping and sends it with the load command ("Who plays which
    player" below). To continue an old match, the same players start a new match on the same map and the host loads
    the save; with `AssignByName` they need not take the start positions they had.
-5. **Kinds.** After the load (`GameFile_FinishLoad`) each game makes its own player (the player index of its own
-   slot) kind 2 and the file's kind 2 a 3. `OnEnter` then takes the kind-2 player as the screen's local player
-   (`PlayerTable_FindLocalPlayer`, chosen because the descriptor has a map name) [known] S 005eed00.
+5. **Kinds.** Each game makes its own player (the player index of its own slot) kind 2 and the file's kind 2 a 3,
+   right after the player table is read: `ai::player::PlayerTable::Load` is the logic part's first loader after the
+   random generator, and `GameFile_LoadLogic` is its only caller [known] S 005be1b0, S 005a9db0. Later is too late:
+   the post-load builds the local player's presentation from the kinds. `Building::PostLoad` announces every building
+   (`NotifyVillage_Slot08`), and `nMenu::Game::OnBuildingCreated` passes it to the minimap and to
+   `OverlayPanel::CreateBuildingOverlay`, which gives a building its in-world marker (name, productivity bar, soldier
+   counts) only when the owner's kind is 2 [known] S 0055c260, S 005ead80, S 0061f980 (`docs/sim/ingame-ui.md`). With
+   the kinds set after `GameFile_FinishLoad`, a game that was not the saver showed the markers of the saver's
+   buildings, under its own fog of war, and none on its own buildings [live 2026-11-30: a joiner after loading the
+   host's autosave, the received file `…_6ca54d93`]. The soldier and fight overlays do not test the kind
+   [known] S 0061f770, S 0061f830. `OnEnter` then takes the kind-2 player as the screen's local player
+   (`PlayerTable_FindLocalPlayer`, chosen because the descriptor has a map name) [known] S 005eed00. That the markers
+   are right after the earlier fix is [TODO live].
 
 An event that carries the load command exists in the game only as the unused `EventSaveGame`; the mod uses
 `NComm::EventText` (the chat event, built by `EventText::ctor` [known] S 00409ea0) with ids of its own. Every event,
@@ -323,7 +333,7 @@ ticking. Why this order holds:
 - *Commands sent before the load, executed after it* carry the sender's slot, not a player index, so they act on
   the sender's new player, on every game alike [inferred]. They name objects of the old world by id (point 6 of
   "Risks and open questions").
-- *The local player.* `fix_players` runs in the load that follows and takes `GetLocalPlayerIndex`, which reads
+- *The local player.* `network_kinds` runs in the load that follows and takes `GetLocalPlayerIndex`, which reads
   the slot written a frame earlier; the HUD's local player is the kind-2 player it makes.
 - *The host's session data.* The host sends its whole `EventGameInformation` to everyone on session changes
   (`BroadcastGameInfo`; in a running match after a player left), and a receiver copies it over its own, slots'
@@ -442,7 +452,7 @@ right after a multiple of the interval, so the next one follows a full interval 
 | Host | Load: `StartPendingMap` in a network match starts `sync_load` instead of the offline start: refuse a save of another map, assign the players (refuse if someone has none), offer (name, size, CRC), pieces, wait for every "have", assign again, queue LOAD (CRC and slot table). | hook `nMenu::System::StartPendingMap`; `GameFile_LoadMapInfo`, `EventGameInformation::GetMapGuid`, `NetGUID::ToUUID`, `NCore::UUID::Equals`, `PlayerInfo::GetPlayerName`, `EventText::ctor`, `BroadcastEvent`, `QueueGameCommand` |
 | Joiner | Offer: own file with that CRC, or collect the pieces, check, write (never over a file of its own), answer "have". Load from the menu: refused with a message. | `events::on_net_event`, `MapPath::CtorWithFileName` |
 | All | The mod's events count only as an `EventText` from the host ("have": on the host, from a connected human's slot), by the sender the event names; anything else is ignored, with one log line per sender. | `PlayerInfo::IsHost`, `PlayerInfo::GetPlayerId`, `NComm_Manager::IsHost` |
-| All | LOAD (same net tick): write the slot table into the session's slots (`PlayerInfo::SetPlayerIndex`), stop ticking; at the next frame (`events::on_frame`, before the game's own frame) check the file's CRC again, then the game's load without its session part: `DeactivateAllScreens`, `nGame::System::Shutdown` if still running, `GameLoadDescriptor::SetMapName`, `ActivateGameScreen`; kinds after PostLoad; tick on. The mod log has a line before the leave, one before the enter and one after the load. A game that cannot load stays stopped and tells its player to leave. | hook `NComm_Manager_CanAdvanceTick`, `GameFile_LoadLogic`, `GameFile_FinishLoad`; hooks that do nothing during the load: `NComm_Manager::Shutdown`, `BeginGameStarting`, `SendGameLoadedEvent` |
+| All | LOAD (same net tick): write the slot table into the session's slots (`PlayerInfo::SetPlayerIndex`), stop ticking; at the next frame (`events::on_frame`, before the game's own frame) check the file's CRC again, then the game's load without its session part: `DeactivateAllScreens`, `nGame::System::Shutdown` if still running, `GameLoadDescriptor::SetMapName`, `ActivateGameScreen`; the kinds as soon as the player table is read; tick on. The mod log has a line before the leave, one before the enter and one after the load. A game that cannot load stays stopped and tells its player to leave. | hook `NComm_Manager_CanAdvanceTick`, `GameFile_LoadLogic`, `ai::player::PlayerTable::Load`, `GameFile_FinishLoad`; hooks that do nothing during the load: `NComm_Manager::Shutdown`, `BeginGameStarting`, `SendGameLoadedEvent` |
 | All, offline | Absent humans become AI players of level `AiLevel`. | hook `GameFile_LoadMapInfo`; `NAI::System::ActivatePlayer` |
 | Host | Desync → save → `sync_load` with the slots' present indices. | hook `NComm_WriteDesyncDump` |
 | All | Autosave: after every tick that is a multiple of the interval, stop before the next tick, save at the next frame, keep the newest `AutosaveKeep`. | hook `NComm_Manager::AdvanceNetTick`, `NComm_Manager::CanAdvanceTick`; `GameFile_Save`, `NProperties::StaticAccess::EnsureInstance` |
