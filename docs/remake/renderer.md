@@ -620,8 +620,12 @@ water itself (after blended objects, RR §4.1); the build overlay; particles. Th
 map, water included, and before the particles (`Scene::RenderPostFxAndOverlay` S 00680a00), and after the post-process
 combine, so the depth of field never blurs it. Godot sorts transparent objects by distance; render priorities enforce
 the pass boundaries where the original's order matters. As built (sadk-remake d515744, `src/Sadk.Client/DrawOrder.cs`): the
-terrain blend layers clamp to priority 125 at most, the build overlay is at 126 and the particles at 127 (pass 0x100,
-the original's last); the remake's optional depth of field still blurs the overlay.
+map passes stay at priority 125 at most, the build overlay is at 126 and the particles at 127 (pass 0x100,
+the original's last); the remake's optional depth of field still blurs the overlay. Inside the map the terrain's solid
+patches take −128, its blend layers −127 to −8 (`DrawOrder.BlendLayer`: one priority per blend layer the map draws, in
+record order, for up to 120; more share them in rank order) and the street passes −7 to −2, all below the default 0 of
+the buildings' decals and the map objects: the streets write no depth, so a blend layer drawn after them would paint
+over them (C01 uses 70 patterns).
 
 ### 8.3 The mirror view [draft]
 
@@ -1151,8 +1155,8 @@ and two cross products for the baked normal. Faithful: no blend, no texture read
   `g_TerrainPatternNextId`, S 006bade0), then the aliases by ascending signed id, each linked to the first record of
   its target; an alias whose target has no record gets none and is not drawn, and an id without a pattern property
   gets an empty record. Materials are made only for the patterns the map uses (`UsedPatterns`), and the blend layers'
-  render priorities are numbered densely over the used records (with 114 records `Order − 64` would have passed the
-  water's priority). The ground-cover layer index of a record (+0x14) is not carried ([TODO] S 006bb3a0).
+  render priorities are numbered densely over the map's blend layers in record order, between the solid patches and
+  the streets (§8.2). The ground-cover layer index of a record (+0x14) is not carried ([TODO] S 006bb3a0).
 - **Off the main thread** [implemented, sadk-remake 8f4adb3]: rebuilds run on Godot's `WorkerThreadPool` at low
   priority; only the first picture is built at high priority and waited for. A batch region holding a block whose
   ground changed after the batch was planned is dropped and planned again, so a stale batch is never shown. Readers of
