@@ -121,6 +121,10 @@ constructor calls, typed accesses to undefined struct bytes), `DumpHierarchy.jav
 - The second of those reports has no dump: `MiniDumpWriteDump` failed for every dump type (0x8007001F) with about
   56 MB of address space left. Since sadkmod's crash helper (`sadkmod/shim/README.md`) a second `SADK.exe` writes
   the dump from outside and packs the report after the game has ended. [TODO, Windows] its first real crash.
+- The full-memory dumps (350 MB to 1.8 GB) were too big for players: since 2026-12-06 the shim writes a small dump
+  by default (stacks, the memory they point to, the game folder's globals) and `bin\wsock32_shim.ini` picks
+  `small`, `full` or `none` (`sadkmod/shim/README.md`, crash report). [TODO, Windows] the small dump's size in a
+  real game crash (0.65 MB with the tests' program); ask a player for `Dump = full` when a crash needs the heap.
 
 ### Needs a live session (the maintainer at the game PC, Frida MCP)
 - A wagered match and a refused match registration (referee result 9 / 15); shop sell prices; the checks in
