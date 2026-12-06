@@ -55,7 +55,13 @@ gamebridge, assetshare and billboards are also inside SAdK-ServerConfig, which i
 A server mod runs for every player of a match: the host's copy, its .ini included, is used, and joiners who do not
 have it (or have another version) download it from the host when they enter the game.
 
-To switch a mod off, remove its folder or rename it so that it starts with "_".
+To switch a mod off, remove its folder or rename it so that it starts with "_". To uninstall everything, delete
+bin\wsock32.dll and bin\wsock32_shim.ini (the mod loader and its settings) and the "mods" folder.
+
+Windows Defender sometimes takes these files for a threat (for example "Trojan:Win32/Ravartar!rfn") and removes
+them. They are not one: their source is public (https://github.com/S2-modders). If it happens, restore the file under
+Windows Security > Virus & threat protection > Protection history, and report it to Microsoft as a false positive
+(https://www.microsoft.com/wdsi/filesubmission). Do not switch Defender off for it.
 
 The mod loader's own settings are in bin\wsock32_shim.ini, which it writes at the game's first start: how big the
 memory dump in a crash report is (Dump = small, full or none) and how many crash reports it keeps.

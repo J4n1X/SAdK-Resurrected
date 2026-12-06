@@ -3,4 +3,5 @@
 #   make          every mod (builds sadkmod first)
 #   make verify   checks every mod's patches against a DRM-free SADK.exe under Wine (SADK_EXE=<path>)
 SADKMOD ?= ../sadkmod
+SADK_PRODUCT ?= SAdK-Resurrected
 include $(SADKMOD)/mods.mk

@@ -60,5 +60,6 @@ The host bridge's protocol is in the lobby submodule: `lobby/docs/bridge-protoco
 | `live-session-queue.md` | The open checks that need the running game, each settling one `[inferred]` / `[TODO]` statement. |
 | `live-checks/` | Raw measurement records of live runs (artifacts cited by the specifications). |
 | `HEADLESS_SETUP.md` | The Ghidra MCP on the Linux server: Ghidra Server, headless backend, install and update, working rules, troubleshooting, a Windows GUI client. |
+| `code-signing.md` | Signing the players' binaries through the SignPath Foundation: why (Defender), the pipelines of sadkmod and sadklobby, what to set up in SignPath and GitHub, the application. |
 
 How the map is made: `decomp/RE_PRACTICES.md` and `mapping/README.md`.
