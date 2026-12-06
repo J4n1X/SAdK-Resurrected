@@ -125,11 +125,11 @@ constructor calls, typed accesses to undefined struct bytes), `DumpHierarchy.jav
   by default (stacks, the memory they point to, the game folder's globals) and `bin\wsock32_shim.ini` picks
   `small`, `full` or `none` (`sadkmod/shim/README.md`, crash report). [TODO, Windows] the small dump's size in a
   real game crash (0.65 MB with the tests' program); ask a player for `Dump = full` when a crash needs the heap.
-- Windows Defender removes unsigned builds of the shim and the mods as `Trojan:Win32/Ravartar!rfn` at random:
-  code signing through the SignPath Foundation is prepared (`docs/code-signing.md`: version resources, the GitHub
-  Actions builds of sadkmod and sadklobby with their signing jobs, the code signing policies). [TODO, maintainer]
-  the application, MFA, the SignPath projects and the GitHub variable and secret; this repository's own ModDB mods
-  have no signing route yet.
+- Windows Defender removes some builds of the shim and the mods as `Trojan:Win32/Ravartar!rfn` (the maintainer's
+  gamebridge and billboards `mod.dll`, the ModLoader ZIPs of 2026-11-09 and 2026-11-22); rebuilds from the same
+  source scan clean. The binaries stay unsigned (maintainer, 2026-12-06: code signing dropped). They carry version
+  resources (sadkmod's `gen/version_rc.py`), sadkmod and sadklobby build on GitHub Actions, and the READMEs and
+  `INSTALL.txt` tell players to restore the file and report the false positive to Microsoft.
 
 ### Needs a live session (the maintainer at the game PC, Frida MCP)
 - A wagered match and a refused match registration (referee result 9 / 15); shop sell prices; the checks in
