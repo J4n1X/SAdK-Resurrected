@@ -936,6 +936,9 @@ is one set of entries any mod extends, replaces or takes away, and nothing of it
 
 ## 14. TODO: a mod-friendly engine [the maintainer's priority 2026-10-18]
 
+The next widening, the choices still inside ported code (orders, picks, thresholds, exe constants), the stability
+of the marked surface and Harmony's visibility, is planned in [mod-surface.md](mod-surface.md).
+
 Modding is the remake's top priority (`../remake-architecture.md` §1). Today the engine is mostly a data store
 (definitions, registry, property scripts) and a rendering base; the game's behaviour is closed code inside core.game.
 State of `sadk-remake` a923aeb:

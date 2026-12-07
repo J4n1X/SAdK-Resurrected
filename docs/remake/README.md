@@ -18,6 +18,7 @@ marked **[binding]**. Facts about the original carry the tags of the documents t
 | [renderer.md](renderer.md) | the world renderer: render objects with identity in batches, render kinds, visual descriptors, the shader library and its loading, views and passes, GPU skinning, every kind of object, picking, switches, moddability, what is taken over from the viewer |
 | [assets.md](assets.md) | the first-start conversion and the check at every start, the virtual file system with its layers, formats after conversion, map packages, what is loaded when |
 | [mods.md](mods.md) | mod packages and manifests, load order and stages, code mods (assemblies, Harmony, trust), data-stage formats, mod sets in multiplayer and saves |
+| [mod-surface.md](mod-surface.md) | the plan to widen the mod surface: which surface fits which choice inside ported code, the marked surface's stability, Harmony in the match identity, the areas' surfaces (military, navy with navalcombatfix, economy, AI and match), mod ideas that need Harmony today, the order of work |
 | [lua.md](lua.md) | the Lua surface: runtime and number model, the converter, script states, when map scripts run, every function table with its class and remake service, callbacks, saves, the remake's own `sadk` surface |
 | [performance.md](performance.md) | budgets and how they are measured; every technique the original uses to save work, sorted into keep exactly (the simulation's), adopt, leave to Redot, drop; the original's waste; the viewer's measurements |
 
