@@ -250,7 +250,8 @@ setters, the cargo operations a ferry override needs; no `FightEnded` event; and
 | N10 | ferry step `ReleaseAboard(c, settler)` | removed with the hull, S 005bd0f0 | idea 32 | S |
 | N11 | rule `navy.exploreRadius` (owner, tribe, arrival) | 3 under way (S 005bb500), 10 on arrival (S 005b8ac0) | idea 34 | S |
 
-**navalcombatfix as a remake mod.** Simulation assembly `NavalCombatFix`, client assembly `NavalCombatFix.Client`,
+**navalcombatfix as a remake mod** [implemented, sadk-remake 0bbebb9: `src/Mods/NavalCombatFix`, shipped with the game, off by
+default; the plan below as built, with the differences in the next paragraph]. Simulation assembly `NavalCombatFix`, client assembly `NavalCombatFix.Client`,
 `<Requires id="core.game"/>`. Its twelve keys become **match settings** (P17) on the `game` tab; a key switched off runs
 core.game's code, as the ini does:
 
@@ -279,9 +280,21 @@ building whose range reaches it; no surface needed), the land claim through `Map
 scouted harbours as `[Saved]` state: the original mod kept them in memory, unsaved. It reacts to `EntityRemoved` and
 `FightEnded`. A command `navalcombatfix.prepareinvasion` starts the invasion; the client adds the fourth buoy button through
 `SelectionActions.Add` with its own icon, and the event-log messages and failure texts come from the mod's text tables.
-That settles both "to do" items of the original mod's README (own icon, translated texts). Size: about a week after N1–N6
-and P17. Not carried over: the original mod's save repairs and crash guards (the remake's id references and guards make
-them moot).
+The translated texts are built (English and German); the button still borrows the attack's icon [TODO: an own icon]. Not
+carried over: the original mod's save repairs and crash guards (the remake's id references and guards make them moot).
+
+As built (0bbebb9): the state is in two systems, one per half (`CombatBook` `navalcombatfix.combat`, `InvasionSystem`
+`navalcombatfix.invasion`), not one `NavalBook`; the expedition layer is `InvasionExpedition`; `OwnHarbourSeaLink` uses the
+game's link while its reach is above 0 and the mod's own otherwise, so core.game's `Reach`/`IsReachableBySea` follow and no
+`military.attackReach` layer is needed; no core.game change was needed. Deviations from the C++, marked in the code: the
+send uses the widened landing the count used (the original repeats the narrow range test inline in S 00575510, so soldiers
+it counted were never sent); the attack button sees the widened landing (S 00575850 stays narrow inline in the original;
+the mod's README states the wider rule); pickups board in a state of their own (the game's state 2 ends at once for a
+soldier still marked from an earlier fight); the invasion links its route again after "nobody came", a loss or a cancel,
+since `Military::Finish` S 005ba190 unlinks it [deviation: mod bug]. A community tester's cases (a defended harbour with two
+sea connections; defenders on the same continent walking while those across the water sail) are scenario tests.
+[TODO: a play-test in the game; the computer players made no attack in a 40,000-tick match on MP_6P_ship_ahoi, so the
+mod's effect on them is unseen.]
 
 Refined fix or mod feature (most of the mod is deliberate design, [../navy-and-military.md](../navy-and-military.md) §7):
 the retreat by ship stays the mod's with all four values of `validRetreatHarbors`, and refined leaves soldiers stranded by
@@ -412,7 +425,7 @@ idea mods lands with one of them, built as its test mod, or waits.
 |---|---|---|
 | 1. The promotion and the rule foundation | M1 (`military.promotionOrder`), M2, M3 with `HighestFirstMod`, so the community mod drops Harmony; P2 (layer classes), P5 + P3 (versions, record policy) | about 3 days |
 | 1, beside it | P17 (match-scope pieces and systems), the mechanism navalcombatfix and refined's piece-based fixes need | about 2 days |
-| 2. navalcombatfix | N1–N6 and M13's `military.attackReach`, refined's "ready" fix (decision 14) [implemented, sadk-remake a9cdf40, 99c5439, 3d6a419]; then navalcombatfix itself (`src/Mods/NavalCombatFix`) | about 2 weeks |
+| 2. navalcombatfix | N1–N6 and M13's `military.attackReach`, refined's "ready" fix (decision 14) [implemented, sadk-remake a9cdf40, 99c5439, 3d6a419]; then navalcombatfix itself (`src/Mods/NavalCombatFix`) [implemented, 0bbebb9] | about 2 weeks |
 | 3. Lockstep with mods | P7, P8, P9, P10 (patch report, patches in the identity, crossplay gate, failure text) | about 4 days |
 | 4. Port-time obligation | P12, P13, P14, P6, so a choice found later opens in days | about 4 days |
 | before 1.0 | P4 (API baseline) | about 2 days |
