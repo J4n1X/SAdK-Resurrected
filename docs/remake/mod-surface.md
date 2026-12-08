@@ -81,10 +81,10 @@ when the JIT reaches it, possibly mid-match on the simulation thread.
 
 | id | mechanism | size |
 |---|---|---|
-| P1 | **Pick rule pattern** (§2) in the SDK guide, written with the first pick rule a mod needs (the promotion is a piece, decision 1) | S |
+| P1 | **Pick rule pattern** (§2) in the SDK guide, written with the first pick rule a mod needs (the promotion's order is an order rule, decision 1) | S |
 | P2 | **Rule layer classes.** A layer that implements a rule interface directly never forwards a member added later with a default body (DIM): the DIM runs on that layer and silences a mod below that implements the new member, with no diagnostic. Every `[GameRule]` contract gets an abstract `…Layer` class (`[ModApi]`) whose virtual members forward to `Below`; the guide teaches `sealed class X(IRule below) : RuleLayer(below)`. A new member is added to the interface (a DIM over the old members, for replacing layers), to the layer class (forwarding) and to `Original…` (explicit). `RuleSet.Resolve` (`src/Sadk.Engine/Simulation/Rules/GameRules.cs:295`) warns when a wrapping layer leaves a member to the DIM while a layer below implements it. About 20 rules exist | M |
 | P3 | **Record evolution policy.** A marked query's, event's or context's positional parameters are frozen; new fields are `{ get; init; }` properties whose default means "as the original". Enum values are append-only | S |
-| P4 | **API baseline.** `Sadk.Headless api --write` writes `src/Sdk/api/modapi.txt` (one line per marked signature: modifiers, ref-kinds, nullability, DIM flag, enum numbers, const values, rule and contract names); `ModApiBaselineTests` diffs it. A removed or changed line fails unless `src/Sdk/api/breaking.md` lists it with its replacement and release note; an added line fails until written, so additions are reviewed. Automatic breaks: an interface member without a DIM, `sealed` added, a virtual made non-virtual, an abstract member on a marked base class, a positional parameter. `tools/export-game.sh` ships both files in `sdk/` | M |
+| P4 | **API baseline.** `Sadk.Headless api --write` writes `src/Sdk/api/modapi.txt` (one line per marked signature: modifiers, ref-kinds, nullability, DIM flag, enum numbers, const values, rule and contract names); `ModApiBaselineTests` diffs it. A removed or changed line fails unless `src/Sdk/api/breaking.md` lists it with its replacement and release note; an added line fails until written, so additions are reviewed. Automatic breaks: an interface member without a DIM, `sealed` added, a virtual made non-virtual, an abstract member on a marked base class, a positional parameter. `tools/export-game.sh` ships both files in `sdk/`. Lands before 1.0 (§6) | M |
 | P5 | **One version source** (`<SadkVersion>` in `Directory.Build.props`, stamped into `EngineInfo` and the built-in manifests) with a bump rule tied to P4: a listed break bumps the minor while in 0.x, additions the patch. `[ModApi(Since = "0.2")]`. Deprecation: `[Obsolete(DiagnosticId = "SADK…")]` for one released version before a member goes into `breaking.md`. `validate-mods` warns when a mod uses core.game without a `Requires` range | S |
 | P6 | **Reference check at load.** Mono.Cecil (shipped with HarmonyX) reads each mod assembly's member references into the engine, core.game and its required mods, before entry points run: an unresolved one is a load error naming the member and the version that removed it; a resolved unmarked one is an info line that feeds P11 | M |
 
@@ -165,46 +165,37 @@ both tries fail. `CanStart` and `Finish` already disagree in the original in thr
 `Finish` may make a level-0 soldier from a weapon and a drink ([original-bug], refined's `PromoteOnlySoldiers`), it reads
 no job lock, and it reads the data costs where `CanStart` assumes "the level below". A disagreement costs a refunded coin
 and a worker cycle (333 + 55 ticks) for nothing. An order-only change cannot add one; a filter applied only in `Finish`
-would make the barracks cycle forever, so the surface has **one filter both ask**.
+would make the barracks cycle forever, so a filter, when a mod needs one, is a rule that `CanStart` and `Finish` both ask.
 
-**M1 `training.original`** (stacked piece `ITrainingPolicy`/`TrainingPolicy`, named per building type by
-`<Military><Training use="…"/>`, `[OmitWhenEmpty]`, as `GarrisonPolicy`). Context
-`TrainingContext(VillageSystem Village, Building Building, RegistryEntry? Tribe, JobLocks Locks)`. Three virtual steps,
-each with its base:
-
-| step | base |
-|---|---|
-| `PromotionLevels(t, kind)` | `FirstLevel .. max` ascending; `FirstLevel` from the rule `military.soldierUpgrade`, so refined's layer keeps working unchanged |
-| `MayPromote(t, kind, level)` | `true`; asked by `HasPromotable` and by `Finish` alike |
-| `PromotionCost(t)` | the instance's `{coin, 1}`, S 00569ba0 |
-
-`HasPromotable(t)` (S 00569940 over S 005698a0) is a non-virtual `[ModApi]` query of the policy that asks `MayPromote` for
-each source's target level: overriding it would let `CanStart` and `Finish` disagree again, which the one shared filter
-exists to prevent. Not opened until a mod asks: the slot order (`(last + 1) % 2`, S 00566920), the kind order of `Finish`'s
-two tries (S 00569970, +0x08) and the per-level make cost (the good's `gp_addCost`, S 00564320, S 00564340). Each can
-come later as a virtual step whose base is today's code, which breaks no mod.
-
-`Finish`, `CanStart` and `StartNext` keep the mechanism and ask the top of the type's stack; `SoldierType` and `Active`
-stay the instance's state, with no setter (P14: a cursor and a transition). The AI's `SoldierCreation`
-(`src/Sadk.Simulation/AI/Military/SoldierCreation.cs:53`) asks `HasPromotable` instead of the static. The community mod
-becomes:
+**M1 `military.promotionOrder`** (rule `IPromotionOrderRule`, beside `military.soldierUpgrade` in
+`src/Sadk.Simulation/Military/Barracks/`): the target levels in the order `Finish` tries them for one kind. Query
+`PromotionOrderQuery(Player, Kind, FirstLevel, TopLevel)`, where `FirstLevel` is `military.soldierUpgrade`'s answer, so
+refined's layer keeps working unchanged; the base answers `FirstLevel .. TopLevel` ascending, the original's scan. `Finish`
+tries the answer's levels inside `FirstLevel .. TopLevel` in its order, then every level of that range the answer left out,
+ascending: the rule changes only the order, so `CanStart` and `Finish` cannot disagree. `SoldierType` and `Active` stay
+the instance's state, with no setter (P14: a cursor and a transition). The community mod becomes:
 
 ```csharp
-[TrainingPolicy(TrainingPolicies.Original, Setting = "highestFirst")]
-public sealed class HighestFirst(ITrainingPolicy below) : TrainingPolicy(below)
+[Rule(Setting = "highestFirst")]
+public sealed class HighestFirst(IPromotionOrderRule below) : PromotionOrderLayer(below)
 {
-    public override IReadOnlyList<int> PromotionLevels(in TrainingContext t, int kind)
+    public override IReadOnlyList<int> Levels(in PromotionOrderQuery query)
     {
-        var levels = base.PromotionLevels(t, kind).ToArray();   // what the policies below try, in their order
+        var levels = base.Levels(query).ToArray();   // the order of the rules below
         Array.Reverse(levels);
         return levels;
     }
 }
 ```
 
-With only core.game every step is the original's arithmetic, `MayPromote` answers `true`, nothing new is saved and a set of
-base pieces records nothing. Proof: a faithful capture of a barracks-heavy run and a test mod `HighestFirstMod`. A pick
-rule on `military.soldierUpgrade` (P1) would have been smaller but opens only the level (decision 1).
+A rule and not a piece: its input is read only (nothing in the loop changes the output stock before the pick:
+`SettlerSpawn::CanAffordGoodCost` S 00564320 only forwards to the stock read S 00539b90 [known]), and rules take match
+settings today, so a match chooses "highest first" in the lobby as it chooses refined's fixes; pieces take them only with
+P17. With only core.game the base answers the original's order and a match records no layer. Proof: a faithful capture of
+a barracks-heavy run and a test mod `HighestFirstMod`. Not opened until a mod asks: a filter both tests ask (idea 7, R1),
+the kind order of `Finish`'s two tries (S 00569970, +0x08), the slot order (S 00566920), the promotion's cost (S 00569ba0)
+and the make cost (`gp_addCost`, S 00564320, S 00564340); a piece `training.original` (a policy per building type) comes
+when a mod needs the world or the order of effects.
 
 The other military surfaces:
 
@@ -378,7 +369,7 @@ mod feature unless marked refined (a fix of the original's bug).
 | 4 | military | **Home-ground morale** | soldiers fight harder in their own castle's territory, invaders weaker far from home | M11 | S |
 | 5 | military | **Siege doctrine** | catapults aim at what their side attacks, then the nearest; a hit wounds a soldier inside; siege engines extend the reach | M12, M13, M14 | M |
 | 6 | military | **Target preferences** | archers shoot archers first; a data "pikeman" prefers swords; sword groups beyond six | M10, M14 | M |
-| 7 | military | **Elite academy** | a building that only promotes bows up to level 3 for a coin and a book; a variant trains level-1 recruits | M1, M2 | M |
+| 7 | military | **Elite academy** | a building that only promotes bows up to level 3 for a coin and a book; a variant trains level-1 recruits | M1's filter rule and cost, M2 | M |
 | 8 | military | **Militia levy** | idle carriers near an attacked building take up arms as level-0 swords and return to work after | M9, M8 | M |
 | 9 | AI/match | **Alliances and ceasefires** | propose a treaty in the player rows; computers answer by personality and may break it; allies share sight and win together | A1, A2, A6, A7, A13, A14 | M |
 | 10 | AI/match | **AI personalities in the lobby** | "Raider", "Builder", "Turtle" (or a mod's) beside Weak/Normal/Strong, each a profile in XML naming its pieces | A3, A4, A5, A6, A7, A8, P18 | L |
@@ -417,26 +408,24 @@ idea mods lands with one of them, built as its test mod, or waits.
 
 | round | content | size |
 |---|---|---|
-| 1. The promotion and the foundation | M1–M3 with `HighestFirstMod` first, so the community mod drops Harmony; then P9 (crossplay gate, on P7's list of simulation patches), P5 + P3 (versions, record policy), P4 (baseline), P2 (layer classes), P7 (patch report) | about 6 M-days |
-| 2. Lockstep and settings | P8, P10 (patches in the identity, failure text); P17 (match-scope pieces and systems) | about 4 days |
-| 3. Events and marks across the areas | M6, M9, M16; N5, N6; E9, E11; A2 and `PlayerTeamChanged`. Emit-only and marking, cheap and wide | about 3 days |
-| 4. navalcombatfix | N1–N4 and M13's `military.attackReach`; then navalcombatfix itself; refined's "ready" fix (decision 14) | about 2 weeks |
-| 5. Economy | E1–E3, E5, E6, E4, E7, E8, E10 | 6–9 days |
-| 6. AI and match | P18 (per-slot values); A1, A3, A9, A8, A4–A7, A10–A14 | 9–11 days |
-| 7. Port-time obligation | P6, P12, P13, P14 (can run beside rounds 3–6) | about 4 days |
-| with their idea mods | M4, M7, M8, M10, M11, M12, M14, each with an idea mod as its test mod (field hospital, siege doctrine, …) | — |
-| later | P1 (with the first pick rule), P11 (when the community mods outnumber what the maintainer reads by hand), M5, M13's other two rules, M15, N7–N11, E12, A15 and the idea mods themselves, when a mod asks | — |
+| 1. The promotion and the rule foundation | M1 (`military.promotionOrder`), M2, M3 with `HighestFirstMod`, so the community mod drops Harmony; P2 (layer classes), P5 + P3 (versions, record policy) | about 3 days |
+| 1, beside it | P17 (match-scope pieces and systems), the mechanism navalcombatfix and refined's piece-based fixes need | about 2 days |
+| 2. navalcombatfix | N1–N6 and M13's `military.attackReach`; then navalcombatfix itself; refined's "ready" fix (decision 14) | about 2 weeks |
+| 3. Lockstep with mods | P7, P8, P9, P10 (patch report, patches in the identity, crossplay gate, failure text) | about 4 days |
+| 4. Port-time obligation | P12, P13, P14, P6, so a choice found later opens in days | about 4 days |
+| before 1.0 | P4 (API baseline) | about 2 days |
+| when a mod asks | the events and marks M6, M9, M16, E9, E11, A2; the economy (E1–E12); the AI and match (A1–A15 with P18); M4, M5, M7, M8, M10–M12, M13's other two rules, M14, M15; N7–N11; P1, P11. Each lands with the mod that asks, or an idea mod built as its test mod | — |
 
-Dependencies: P9 needs P7's list of simulation patches, not P8; P2 before any rule gains a member; P17 before
-navalcombatfix and before any refined fix built on a piece; N1 shares `AttackDispatch` with M13; E5 unseals the catapult's
-behaviour (M12); A4's AI pieces and the AI's soldier creation use M1's `HasPromotable`; idea 15 needs M9; idea 29 needs A1.
+Dependencies: P2 before any rule gains a member; P17 before navalcombatfix and before any refined fix built on a piece;
+P9 needs P7's list of simulation patches, not P8; N1 shares `AttackDispatch` with M13; E5 unseals the catapult's behaviour
+(M12); idea 15 needs M9; idea 29 needs A1.
 
 ## 7. Decisions (2026-12-08)
 
-1. **The barracks promotion is a piece**, `training.original` (M1), with three virtual steps: `PromotionLevels`,
-   `MayPromote`, `PromotionCost`. `HasPromotable` is a non-virtual query that asks `MayPromote`, so `CanStart` and `Finish`
-   cannot disagree. The slot order, the kind order and the make cost wait for a mod: a virtual step added later with
-   today's code as its base breaks nothing. A pick rule (P1) would open only the level, and idea 7 needs more.
+1. **The barracks promotion's order is a rule**, `military.promotionOrder` (M1): its input is read only, and a rule takes
+   match settings today, which a piece does only with P17. `Finish` takes the answer as an order of the range
+   `FirstLevel .. TopLevel`, so `CanStart` and `Finish` cannot disagree. A filter both tests ask, the costs and the kind
+   and slot orders wait for a mod; a piece `training.original` comes when a mod needs the world or the order of effects.
 2. **A rule's query may name entities and carry read-only views of them**: view interfaces only, only what the query
    names, and the rule calls no operation (§2).
 3. **Exe constants**: data fields with the exe default where the value belongs to a definition and does not vary at run
@@ -469,8 +458,8 @@ behaviour (M12); A4's AI pieces and the AI's soldier creation use M1's `HasPromo
     code confirms that no simulation reader looks past `== 0`.
 16. **The refined promotion lock** (R1: the original tests the source soldier's job lock, so a script that locks level-3
     swords still lets level 2 rise to 3): the shipped map scripts' `lockJob` calls are listed first. If none locks a
-    soldier level, R1 is dropped and the original's reading stands; otherwise a refined layer on `MayPromote` tests the
-    target level.
+    soldier level, R1 is dropped and the original's reading stands; otherwise M1's filter rule, asked by both tests, gets
+    a refined layer that tests the target level.
 17. **In-place promotion (M5)** keeps the life ratio, computed in integers; M5 itself stays "later".
 18. **The ground-resource cap of 7** is a design limit (`AddResourceAt` and the consumption both enforce it); a mod lifts
     it through `map.resourceConsume`.
