@@ -72,20 +72,20 @@ Ids `P1`… are referred to from §4 and §6.
 
 ### 3.1 Keeping the marked surface stable
 
-What exists [known]: `[ModApi]` marks; `ModApiSurfaceTests` keeps the SDK guide's list equal to the marks **by name**
-(`tests/Sadk.Tests/Repository/ModApiSurfaceTests.cs:42-85`); `<Requires id="core.game" version="^0.1"/>` is checked
-(`src/Sadk.Engine/Mods/LoadOrder.cs:37-50`, caret semantics in `SemVer.cs`). The gaps: core.game has been 0.1.0 since it
-became built-in (`src/Base/core.game/mod.xml:4`) and the engine is a hand-written 1.0.0 (`LoadOrder.cs:8`), so a range
-checks nothing; signatures are never compared; a mod built against a changed member fails with `MissingMethodException`
-when the JIT reaches it, possibly mid-match on the simulation thread.
+What exists [known]: `[ModApi]` marks, with `Since`; `ModApiSurfaceTests` keeps the SDK guide's list equal to the marks
+**by name** (`tests/Sadk.Tests/Repository/ModApiSurfaceTests.cs`); `<Requires id="core.game" version="^0.2"/>` is checked
+(`src/Sadk.Engine/Mods/LoadOrder.cs`, caret semantics in `SemVer.cs`) against one version, `<SadkVersion>` in
+`Directory.Build.props`, shared by the engine and the built-in mods (P5). The gaps: signatures are never compared (P4); a mod
+built against a changed member fails with `MissingMethodException` when the JIT reaches it, possibly mid-match on the
+simulation thread (P6).
 
 | id | mechanism | size |
 |---|---|---|
 | P1 | **Pick rule pattern** (§2) in the SDK guide, written with the first pick rule a mod needs (the promotion's order is an order rule, decision 1) | S |
-| P2 | **Rule layer classes.** A layer that implements a rule interface directly never forwards a member added later with a default body (DIM): the DIM runs on that layer and silences a mod below that implements the new member, with no diagnostic. Every `[GameRule]` contract gets an abstract `…Layer` class (`[ModApi]`) whose virtual members forward to `Below`; the guide teaches `sealed class X(IRule below) : RuleLayer(below)`. A new member is added to the interface (a DIM over the old members, for replacing layers), to the layer class (forwarding) and to `Original…` (explicit). `RuleSet.Resolve` (`src/Sadk.Engine/Simulation/Rules/GameRules.cs:295`) warns when a wrapping layer leaves a member to the DIM while a layer below implements it. About 20 rules exist | M |
-| P3 | **Record evolution policy.** A marked query's, event's or context's positional parameters are frozen; new fields are `{ get; init; }` properties whose default means "as the original". Enum values are append-only | S |
+| P2 | **Rule layer classes** [implemented, sadk-remake 38cbe6e: `StackedRule<TRule>`, one `…Layer` per rule]. A layer that implements a rule interface directly never forwards a member added later with a default body (DIM): the DIM runs on that layer and silences a mod below that implements the new member, with no diagnostic. Every `[GameRule]` contract gets an abstract `…Layer` class (`[ModApi]`) whose virtual members forward to `Below`; the guide teaches `sealed class X(IRule below) : RuleLayer(below)`. A new member is added to the interface (a DIM over the old members, for replacing layers), to the layer class (forwarding) and to `Original…` (explicit). `RuleSet.Resolve` (`src/Sadk.Engine/Simulation/Rules/GameRules.cs:295`) warns when a wrapping layer leaves a member to the DIM while a layer below implements it. About 20 rules exist | M |
+| P3 | **Record evolution policy** [implemented, 38cbe6e: the SDK guide and `ModApiAttribute`]. A marked query's, event's or context's positional parameters are frozen; new fields are `{ get; init; }` properties whose default means "as the original". Enum values are append-only | S |
 | P4 | **API baseline.** `Sadk.Headless api --write` writes `src/Sdk/api/modapi.txt` (one line per marked signature: modifiers, ref-kinds, nullability, DIM flag, enum numbers, const values, rule and contract names); `ModApiBaselineTests` diffs it. A removed or changed line fails unless `src/Sdk/api/breaking.md` lists it with its replacement and release note; an added line fails until written, so additions are reviewed. Automatic breaks: an interface member without a DIM, `sealed` added, a virtual made non-virtual, an abstract member on a marked base class, a positional parameter. `tools/export-game.sh` ships both files in `sdk/`. Lands before 1.0 (§6) | M |
-| P5 | **One version source** (`<SadkVersion>` in `Directory.Build.props`, stamped into `EngineInfo` and the built-in manifests) with a bump rule tied to P4: a listed break bumps the minor while in 0.x, additions the patch. `[ModApi(Since = "0.2")]`. Deprecation: `[Obsolete(DiagnosticId = "SADK…")]` for one released version before a member goes into `breaking.md`. `validate-mods` warns when a mod uses core.game without a `Requires` range | S |
+| P5 | **One version source** [implemented, 38cbe6e: 0.2.0] (`<SadkVersion>` in `Directory.Build.props`, stamped into `EngineInfo` and the built-in manifests) with a bump rule tied to P4: a listed break bumps the minor while in 0.x, additions the patch. `[ModApi(Since = "0.2")]`. Deprecation: `[Obsolete(DiagnosticId = "SADK…")]` for one released version before a member goes into `breaking.md`. `validate-mods` warns when a mod uses core.game without a `Requires` range | S |
 | P6 | **Reference check at load.** Mono.Cecil (shipped with HarmonyX) reads each mod assembly's member references into the engine, core.game and its required mods, before entry points run: an unresolved one is a load error naming the member and the version that removed it; a resolved unmarked one is an info line that feeds P11 | M |
 
 ### 3.2 Harmony made visible, and lockstep
@@ -113,7 +113,7 @@ was found that a remake offering it runs only the base game [inferred from searc
 
 | id | mechanism | size |
 |---|---|---|
-| P17 | **Match-scope pieces and systems.** Today a `[MatchSetting]` on a named piece or a system is an error (`src/Sadk.Engine/Simulation/SimulationSettings.cs:165-167`) and `Setting =` takes a startup bool (`NamedImplementations.cs:47-51`, `SimSystem.cs:108-113`). Pieces and systems are resolved per match as rules are (`RuleSet.ForMatch`): `Setting =` a match bool, `[MatchSetting]` properties set per match, recorded with the stack. A match without the mod resolves the same stacks as today. navalcombatfix needs it for every key, and refined's piece-based fixes will | M |
+| P17 | **Match-scope pieces and systems** [implemented, sadk-remake 223d594]. Pieces and systems are resolved per match as rules are: `Setting =` names a startup or a match bool, a piece's `[MatchSetting]` properties are set per match (`NamedImplementations.ForMatch` builds the stacks that hold such a piece anew for each world; `World.Named` is the match's set), a system switched off is not made; the identity records the stacks bottom first as `owner:class[label=value,…]` and the systems made. A match without such a mod resolves the same stacks and writes the same bytes as before. navalcombatfix needs it for every key, and refined's piece-based fixes will | M |
 | P18 | **Per-slot match values.** `MatchSlot.Values` (a remake addition, written only when non-empty, so an original set-up keeps its bytes; a format version bump reads both), declared by a mod with `SettingScope.Slot`, shown as a column in the free-game rows and the lobby room, carried host to joiners like match settings; a rule parameter `[SlotSetting("name")] int[]` gets one value per slot. Feeds the AI profile per slot, start rules and handicaps (§4.4). Remake peers only (decision 11) | M |
 
 ### 3.4 The port-time obligation
@@ -167,7 +167,7 @@ no job lock, and it reads the data costs where `CanStart` assumes "the level bel
 and a worker cycle (333 + 55 ticks) for nothing. An order-only change cannot add one; a filter applied only in `Finish`
 would make the barracks cycle forever, so a filter, when a mod needs one, is a rule that `CanStart` and `Finish` both ask.
 
-**M1 `military.promotionOrder`** (rule `IPromotionOrderRule`, beside `military.soldierUpgrade` in
+**M1 `military.promotionOrder`** [implemented, sadk-remake 90ee462] (rule `IPromotionOrderRule`, beside `military.soldierUpgrade` in
 `src/Sadk.Simulation/Military/Barracks/`): the target levels in the order `Finish` tries them for one kind. Query
 `PromotionOrderQuery(Player, Kind, FirstLevel, TopLevel)`, where `FirstLevel` is `military.soldierUpgrade`'s answer, so
 refined's layer keeps working unchanged; the base answers `FirstLevel .. TopLevel` ascending, the original's scan. `Finish`
@@ -201,8 +201,8 @@ The other military surfaces:
 
 | id | surface | base | unlocks | size |
 |---|---|---|---|---|
-| M2 | ops `SoldierTraining.SetSlotGood(slot, good)` (S 00569c70 then `UpdateInputRequests` S 00566ba0) and the training switches `[ModApi]` (`VillageSystem.SetTrainingSlot`/`SetTrainingUpgrade`, S 00566db0, S 00566dd0) | the original's | idea 7 | S |
-| M3 | events `SoldierTrained(Building, Good)` (S 00569d10), `SoldierPromoted(Building, From, To)` (S 00569970) | emit-only | ideas 1, 7 | S |
+| M2 | [implemented, 90ee462] ops `SoldierTraining.SetSlotGood(slot, good)` (S 00569c70 then `UpdateInputRequests` S 00566ba0) and the training switches `[ModApi]` (`VillageSystem.SetTrainingSlot`/`SetTrainingUpgrade`, S 00566db0, S 00566dd0) | the original's | idea 7 | S |
+| M3 | [implemented, 90ee462] events `SoldierTrained(Building, Owner, Good)` (S 00569d10), `SoldierPromoted(Building, Owner, From?, To)` (S 00569970) | emit-only | ideas 1, 7 | S |
 | M4 | `GarrisonPolicy` steps `PromotesHere(g)` (zone A ≠ 0, S 005609b0), `PickAttacker(g, fight, chosen)` (S 005751e0: highest level, most life points first; called in a loop it must reproduce the nested loop's picks, [inferred], a test proves it), `ProvidesAttackers(g)` (S 0055fc60), `Conquer(g, capturer)` (S 00571af0: a headquarters razed, else transferred) | the moved code | ideas 1, 2, 3 | S–M |
 | M5 | op `MilitarySystem.Promote(soldier, good)` [remake addition]: the good changes in place, id, home, fight, group and ship links kept, life points by ratio; emits `SettlerProfessionChanged`, `SoldierLifeChanged`. Today `Settler.Profession` is get-only and `ChangeProfession` drops every link (`src/Sadk.Simulation/Settlers/SettlerSystem.cs:154-160`) | never called by core.game | idea 1 | M |
 | M6 | event `SoldierKilled(Victim, VictimPlayer, VictimGood, Killer, KillerPlayer, Overkill)` at the credit in `TakeDamage` (S 00659260), which gains an optional killer id | emit-only | idea 1, statistics mods | S |

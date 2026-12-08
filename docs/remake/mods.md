@@ -81,7 +81,7 @@ fixes as game rules (§9.4, §14 item 7).
   <Authors><Author>someone</Author></Authors>
   <Engine min="1.0" max="1.*"/>
   <Dependencies>
-    <Requires id="core.game" version="^1.0"/>
+    <Requires id="core.game" version="^0.2"/>
     <Optional id="more-goods" version="^2.1"/>
     <Incompatible id="old-brewery"/>
   </Dependencies>
@@ -172,7 +172,7 @@ Each mod declares its settings in C# (`ISettingsStage`) or in `data/settings.lua
 | Scope | Meaning | In multiplayer |
 |---|---|---|
 | `startup` | read during the data stage; changes the registry | part of the mod set's identity; the host's values win; changing one needs the data stage again |
-| `match` | read by simulation code at run time | stored in the match, its saves and its command log; set by the host before the match, fixed for the match |
+| `match` | read by simulation code at run time (rules, named pieces, systems) | stored in the match, its saves and its command log; set by the host before the match, fixed for the match; every peer takes the host's values, and the join compares the mod set with each match setting at its declared default |
 | `user` | presentation and input only | local; never read by simulation code |
 
 `user` settings may change while the game runs and announce the change; their values are kept in the profile as
@@ -185,7 +185,12 @@ keeps its values to its end and saves, logs and checksums them (`World.MatchSett
 match [decided by the maintainer 2026-11-20: the rules need no switch in a running match]. The pre-game room has no
 control for them yet. Game rules may be switched by a bool startup setting or a bool match setting (§14 item 7): a match
 with the switch off does not have the layer in its rule chain; a rule's property marked `[MatchSetting]` takes the
-match's value when its world is made. [implemented, sadk-remake cc7eb02; match settings e04a758]
+match's value when its world is made. [implemented, sadk-remake cc7eb02; match settings e04a758] Named pieces and systems
+take match settings the same way: a match with a piece's switch off does not have it in its stack, a piece's
+`[MatchSetting]` property takes the match's value (each world builds the stacks that hold such a piece anew, so a piece
+keeps no match state), and a system switched off is not made for the match; the match identity records the stacks with
+their values and the systems it made ([mod-surface.md](mod-surface.md) P17). A LAN room carries the host's match settings
+to its joiners as the online room does. [implemented, sadk-remake 223d594]
 
 **Where a mod's settings show** [implemented, sadk-remake 2026-10-25; the maintainer, 2026-10-19]: a mod chooses where
 its settings go, a tab of its own or a section of its own inside an existing tab, named by the tab's id. Only the
@@ -980,8 +985,8 @@ Work, in this order:
    the simulation as rules: `[GameRule("area.decision")]` on a small interface whose query is a readonly record
    struct of engine vocabulary. Implementations are `[Rule]` classes in simulation assemblies, found like systems. A
    parameterless constructor replaces the layer below; a constructor taking the rule interface wraps it. The mod load
-   order stacks them, within a mod by class full name. `[Rule(Setting = "x")]` names a bool startup setting that
-   switches an implementation off. Wrong shapes are load errors naming the mod (no rule interface or two, a bad
+   order stacks them, within a mod by class full name. `[Rule(Setting = "x")]` names a bool setting, startup or match,
+   that switches an implementation off. Wrong shapes are load errors naming the mod (no rule interface or two, a bad
    constructor, a wrapper with nothing below it, one rule name used twice).
    - The set is resolved once per mod set, after the settings stage (`SimulationCatalog.Rules`, `World.Rules`,
      `IWorldView.Rules`); systems take each rule once, so a call costs one interface call.
