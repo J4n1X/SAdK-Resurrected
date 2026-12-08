@@ -1,4 +1,4 @@
-# Widening the mod surface [planned 2026-12-07]
+# Widening the mod surface [planned 2026-12-07, decided 2026-12-08]
 
 The plan to open the choices that still sit inside ported code, so that a mod which needs Harmony today can be written on
 marked, stable surfaces. It continues [mods.md](mods.md) §14 (whose items through §14.4 are built) and follows its rules:
@@ -7,8 +7,7 @@ a thing, **react** to it and **act** on it. The state described is sadk-remake m
 area; paths are in sadk-remake, addresses `S <address>` in `/sadk_noav.exe`.
 
 Contents: §1 why, §2 which surface for which choice, §3 the engine's mechanisms, §4 the areas (military, navy with
-navalcombatfix, economy, AI and match), §5 the mod ideas that need Harmony today, §6 the order of work, §7 the open
-decisions.
+navalcombatfix, economy, AI and match), §5 the mod ideas that need Harmony today, §6 the order of work, §7 the decisions.
 
 ## 1. Why
 
@@ -82,7 +81,7 @@ when the JIT reaches it, possibly mid-match on the simulation thread.
 
 | id | mechanism | size |
 |---|---|---|
-| P1 | **Pick rule pattern** (§2) in the SDK guide, with the promotion as its first use | S |
+| P1 | **Pick rule pattern** (§2) in the SDK guide, written with the first pick rule a mod needs (the promotion is a piece, decision 1) | S |
 | P2 | **Rule layer classes.** A layer that implements a rule interface directly never forwards a member added later with a default body (DIM): the DIM runs on that layer and silences a mod below that implements the new member, with no diagnostic. Every `[GameRule]` contract gets an abstract `…Layer` class (`[ModApi]`) whose virtual members forward to `Below`; the guide teaches `sealed class X(IRule below) : RuleLayer(below)`. A new member is added to the interface (a DIM over the old members, for replacing layers), to the layer class (forwarding) and to `Original…` (explicit). `RuleSet.Resolve` (`src/Sadk.Engine/Simulation/Rules/GameRules.cs:295`) warns when a wrapping layer leaves a member to the DIM while a layer below implements it. About 20 rules exist | M |
 | P3 | **Record evolution policy.** A marked query's, event's or context's positional parameters are frozen; new fields are `{ get; init; }` properties whose default means "as the original". Enum values are append-only | S |
 | P4 | **API baseline.** `Sadk.Headless api --write` writes `src/Sdk/api/modapi.txt` (one line per marked signature: modifiers, ref-kinds, nullability, DIM flag, enum numbers, const values, rule and contract names); `ModApiBaselineTests` diffs it. A removed or changed line fails unless `src/Sdk/api/breaking.md` lists it with its replacement and release note; an added line fails until written, so additions are reviewed. Automatic breaks: an interface member without a DIM, `sealed` added, a virtual made non-virtual, an abstract member on a marked base class, a positional parameter. `tools/export-game.sh` ships both files in `sdk/` | M |
@@ -98,8 +97,9 @@ hash (`src/Sadk.Session/Net/NetSession.cs:438-445`) hashes the match identity, w
 match set by id and version, systems, rules, settings and named implementations (`src/Sadk.Engine/Simulation/MatchIdentity.cs:73-83`),
 but no patch; a mod with only a client assembly that patches simulation code is not in the match set at all
 (`src/Sadk.Engine/Mods/ModCatalog.cs:94-98`); the match set has no content hash yet (mods.md §9.1). Such peers part at the
-first diverging checksum. No check was found that a remake offering crossplay runs only the base game [inferred from
-search].
+first diverging checksum. Crossplay mode follows the protocol version alone (`NetSession.IsCrossplay`,
+`src/Sadk.Session/Net/NetSession.cs:358`) and leaves the match settings off the wire (`PrepareWireDescription`); no check
+was found that a remake offering it runs only the base game [inferred from search].
 
 | id | mechanism | size |
 |---|---|---|
@@ -107,7 +107,7 @@ search].
 | P8 | **Patches in the match identity.** A `Patches` part (target, owner, kind) for patches on simulation code, written only when present, so a set without patches writes today's bytes; it enters the join hash, the save and log compare and the world checksum. A mod with such a patch counts as a simulation mod even without a simulation assembly. The match set gains each mod's content hash | M |
 | P9 | **Crossplay gate.** `MatchIdentity.IsBaseGame` (no simulation mod but core.game, no rule layer, no named implementation, no patch, the base registry checksum); crossplay and the original's build checksum are offered only when it holds | S |
 | P10 | **A simulation failure names its patchers**: the mods whose patched methods are on the exception's stack, and every simulation patch of the set, in the log and the match's error screen | S |
-| P11 | **`audit --mods=<folder>`** over third-party mods (Roslyn for source mods, Cecil for built ones): rules `harmony-target` (the target of a `[HarmonyPatch]` or `Harmony.Patch` over `AccessTools`) and `reflection-access` (`AccessTools`/`Traverse`/`GetProperty` without a patch, such as the promotion mod's setters), grouped by target and ranked by how many mods use it, each with the surface kind §2 suggests. This is the demand list for the next surfaces, read from folders the maintainer collects | M |
+| P11 | **`audit --mods=<folder>`** over third-party mods (Roslyn for source mods, Cecil for built ones): rules `harmony-target` (the target of a `[HarmonyPatch]` or `Harmony.Patch` over `AccessTools`) and `reflection-access` (`AccessTools`/`Traverse`/`GetProperty` without a patch, such as the promotion mod's setters), grouped by target and ranked by how many mods use it, each with the surface kind §2 suggests. This is the demand list for the next surfaces, read from folders the maintainer collects. It waits until there are more community mods than the maintainer reads by hand; until then P7's report names every target of the mods loaded | M |
 
 ### 3.3 Settings and slots
 
@@ -169,18 +169,20 @@ would make the barracks cycle forever, so the surface has **one filter both ask*
 
 **M1 `training.original`** (stacked piece `ITrainingPolicy`/`TrainingPolicy`, named per building type by
 `<Military><Training use="…"/>`, `[OmitWhenEmpty]`, as `GarrisonPolicy`). Context
-`TrainingContext(VillageSystem Village, Building Building, RegistryEntry? Tribe, JobLocks Locks)`. Steps, each with its
-base:
+`TrainingContext(VillageSystem Village, Building Building, RegistryEntry? Tribe, JobLocks Locks)`. Three virtual steps,
+each with its base:
 
 | step | base |
 |---|---|
-| `NextSlot(t, last, attempt)` | `(last + 1) % 2`, S 00566920 |
-| `PromotionCost(t)` | the instance's `{coin, 1}`, S 00569ba0 |
-| `HasPromotable(t)` | S 00569940 over S 005698a0, asking `MayPromote` for each source's target level |
-| `PromotionKind(t, last, attempt)` | `(last + 1) % 2`, S 00569970 (+0x08) |
 | `PromotionLevels(t, kind)` | `FirstLevel .. max` ascending; `FirstLevel` from the rule `military.soldierUpgrade`, so refined's layer keeps working unchanged |
 | `MayPromote(t, kind, level)` | `true`; asked by `HasPromotable` and by `Finish` alike |
-| `MakeCost(t, kind, level, soldier)` | the good's `gp_addCost`, used by the affordability test and the exchange (S 00564320, S 00564340) |
+| `PromotionCost(t)` | the instance's `{coin, 1}`, S 00569ba0 |
+
+`HasPromotable(t)` (S 00569940 over S 005698a0) is a non-virtual `[ModApi]` query of the policy that asks `MayPromote` for
+each source's target level: overriding it would let `CanStart` and `Finish` disagree again, which the one shared filter
+exists to prevent. Not opened until a mod asks: the slot order (`(last + 1) % 2`, S 00566920), the kind order of `Finish`'s
+two tries (S 00569970, +0x08) and the per-level make cost (the good's `gp_addCost`, S 00564320, S 00564340). Each can
+come later as a virtual step whose base is today's code, which breaks no mod.
 
 `Finish`, `CanStart` and `StartNext` keep the mechanism and ask the top of the type's stack; `SoldierType` and `Active`
 stay the instance's state, with no setter (P14: a cursor and a transition). The AI's `SoldierCreation`
@@ -201,8 +203,8 @@ public sealed class HighestFirst(ITrainingPolicy below) : TrainingPolicy(below)
 ```
 
 With only core.game every step is the original's arithmetic, `MayPromote` answers `true`, nothing new is saved and a set of
-base pieces records nothing. Proof: a faithful capture of a barracks-heavy run and a test mod `HighestFirstMod`. The
-alternative, a pick rule on `military.soldierUpgrade` (P1), is smaller but opens only the level (decision 1).
+base pieces records nothing. Proof: a faithful capture of a barracks-heavy run and a test mod `HighestFirstMod`. A pick
+rule on `military.soldierUpgrade` (P1) would have been smaller but opens only the level (decision 1).
 
 The other military surfaces:
 
@@ -248,7 +250,7 @@ setters, the cargo operations a ferry override needs; no `FightEnded` event; and
 | N1 | piece `military.seaLink` (`SeaLink : StackedPiece`; contract and name in `Core.Game.Military`, base class in `Core.Game.Navy`), context `SeaLinkContext(MilitarySystem, NavySystem?, Fight? Dispatching, bool Persistent)` replacing the module flag `g_bSeaAttackDispatch` S 0088a4cc; steps `FindLanding` (S 00574f70, S 005b6090), `IsInReach` (S 00575850), `FindSeaLink` (S 00575320's sea branch, S 005b65d0), `Reach`, `IsReachableBySea` (S 00575cb0), `GoesBySea` (S 00576250), `DefendsBySea` (S 00576400: false), `PrepareShip` (S 00575510), `SeaDistanceToEnemy` (S 005b5e00); `DispatchDefenders` gains a by-sea slot | `AttackDispatch`'s private functions and the query half of the `IMilitaryNavy` seam, moved | all combat and proximity keys, idea 35 | M |
 | N2 | piece `navy.militaryMission`: one handler per state of S 005ba250, `LoadingEnd`/`LandingEnd` (S 005b6970), `FirstModState = 0x100`, `MissionContext.Enter(state)`; the ferry's `OnMilitaryMission` calls it | today's `UpdateMilitary` | DBS, SLD, retreat pickups, the invasion | M |
 | N3 | piece `navy.expedition`: one handler per state of S 005b8ac0, `ArrivalAt`, `FindBuildingPosition` (S 005b7e50), `FoundColony`, `BuildingType` (S 00555510), mod states from `FirstModState`; a `[ModApi]` `FindBuildingPosition(harbour, type, player)` without a ship | today's `Expeditions` | NL, HMG, the invasion, idea 33 | M |
-| N4 | piece `settlers.noHome` (`HomelessSettler`): `OnNoHome(c) → handled` where `LeaveMap` finds no home (S 00776bd0, S 007776f0), `AfterStray(c)` | false: the stray, as today | VRH, a refined retreat (decision 13) | S–M |
+| N4 | piece `settlers.noHome` (`HomelessSettler`): `OnNoHome(c) → handled` where `LeaveMap` finds no home (S 00776bd0, S 007776f0), `AfterStray(c)` | false: the stray, as today | VRH (navalcombatfix's retreat, decision 13) | S–M |
 | N5 | event `FightEnded(Fight, Attacker, Defender, Target, Outcome)` (won, lost, cancelled, no target; from `GetPhase` S 005708a0 and `Ending`, at the fight's deletion); `Fight`'s read surface marked | emit-only | SLD, the invasion, messages | S |
 | N6 | operations marked (ported already): mission start, finish, board, all-left, `soldier.BoardMission(ship)` (S 0053c070 + state 0x21); `LeaveService`, the cargo operations (`ShipCargo.cs`), `LinkMovementRoute`/`UnlinkMovementRoute`/`UpdateSeaStreet` (S 0053c3d0, S 0053c3f0, S 005b71d0); the expedition's loading steps and route commands; `NotifyLostTerritory` (S 006797f0), `PlaceFlagAndRevealExitsForCellOwner` (S 005b5670) | the original's | BSS, VRH, HMG, the invasion | S |
 | N7 | ferry step `UpdateCondition` (S 005bdc30, inline today at `src/Sadk.Simulation/Navy/ShipFerry.cs:146`) and ops `ship.Damage(n, source)`, `ship.Repair(n)` with `ShipConditionChanged` | unchanged | ideas 27, 28 | S |
@@ -291,9 +293,11 @@ and P17. Not carried over: the original mod's save repairs and crash guards (the
 them moot).
 
 Refined fix or mod feature (most of the mod is deliberate design, [../navy-and-military.md](../navy-and-military.md) §7):
-the retreat pickup from **neutral** harbours and "count a ship only if it can carry this fight" are refined candidates
-(decisions 13, 14); the sea reason code (the last harbour evaluated, S 005b6090) only picks the attack button's failure
-text, a fix-outright candidate [inferred: the AI tests `Availability == 0` only, `src/Sadk.Simulation/AI/Military/AiMilitarySystem.cs:591`].
+the retreat by ship stays the mod's with all four values of `validRetreatHarbors`, and refined leaves soldiers stranded by
+a lost harbour to stray as the original does (decision 13); "count a ship only if it can carry this fight" is a refined fix
+(decision 14); the sea reason code (the last harbour evaluated, S 005b6090) only picks the attack button's failure text and
+is fixed outright once no simulation reader is confirmed (decision 15) [inferred: the AI tests `Availability == 0` only,
+`src/Sadk.Simulation/AI/Military/AiMilitarySystem.cs:591`].
 Not checked: whether a strike after `Military::Finish` reaches `StrikeValue` with its fight gone (crash S 005721b1 in the
 original) [TODO].
 
@@ -408,62 +412,66 @@ mod feature unless marked refined (a fix of the original's bug).
 ## 6. Order of work
 
 Each step lands as one squashed commit with its surfaces marked, the SDK guide's sections, a test mod that builds
-**without Harmony**, and the faithful capture identical. Each round gets its own costed plan.
+**without Harmony**, and the faithful capture identical. Each round gets its own costed plan. A surface whose only users are
+idea mods lands with one of them, built as its test mod, or waits.
 
 | round | content | size |
 |---|---|---|
-| 1. Foundation and the promotion | P5 + P3 (versions, record policy), P4 (baseline), P2 (layer classes), P1, P7 (patch report); M1–M3 with `HighestFirstMod` | about 6 M-days |
-| 2. Lockstep and settings | P8, P9, P10 (patches in the identity, crossplay gate, failure text); P17 (match-scope pieces and systems); P18 (per-slot values) | about 5 days |
-| 3. Events and marks across the areas | M3, M6, M9, M16; N5, N6; E9, E11; A2 and `PlayerTeamChanged`. Emit-only and marking, cheap and wide | about 3 days |
-| 4. Military and navy pieces | M4, M7, M8, M10–M14; N1–N4; then navalcombatfix itself (with the refined decisions 13, 14) | about 2–3 weeks |
+| 1. The promotion and the foundation | M1–M3 with `HighestFirstMod` first, so the community mod drops Harmony; then P9 (crossplay gate, on P7's list of simulation patches), P5 + P3 (versions, record policy), P4 (baseline), P2 (layer classes), P7 (patch report) | about 6 M-days |
+| 2. Lockstep and settings | P8, P10 (patches in the identity, failure text); P17 (match-scope pieces and systems) | about 4 days |
+| 3. Events and marks across the areas | M6, M9, M16; N5, N6; E9, E11; A2 and `PlayerTeamChanged`. Emit-only and marking, cheap and wide | about 3 days |
+| 4. navalcombatfix | N1–N4 and M13's `military.attackReach`; then navalcombatfix itself; refined's "ready" fix (decision 14) | about 2 weeks |
 | 5. Economy | E1–E3, E5, E6, E4, E7, E8, E10 | 6–9 days |
-| 6. AI and match | A1, A3, A9, A8, A4–A7, A10–A14 | 8–10 days |
-| 7. Port-time obligation and the demand signal | P11, P6, P12, P13, P14 (can run beside rounds 3–6) | about 5 days |
-| later | M5, M15, N7–N11, E12, A15 and the idea mods themselves, when a mod asks | — |
+| 6. AI and match | P18 (per-slot values); A1, A3, A9, A8, A4–A7, A10–A14 | 9–11 days |
+| 7. Port-time obligation | P6, P12, P13, P14 (can run beside rounds 3–6) | about 4 days |
+| with their idea mods | M4, M7, M8, M10, M11, M12, M14, each with an idea mod as its test mod (field hospital, siege doctrine, …) | — |
+| later | P1 (with the first pick rule), P11 (when the community mods outnumber what the maintainer reads by hand), M5, M13's other two rules, M15, N7–N11, E12, A15 and the idea mods themselves, when a mod asks | — |
 
-Dependencies: P2 before any rule gains a member; P17 before navalcombatfix and before any refined fix built on a piece; N1
-shares `AttackDispatch` with M13; E5 unseals the catapult's behaviour (M12); A4's AI pieces and the AI's soldier creation
-use M1's `HasPromotable`; idea 15 needs M9; idea 29 needs A1.
+Dependencies: P9 needs P7's list of simulation patches, not P8; P2 before any rule gains a member; P17 before
+navalcombatfix and before any refined fix built on a piece; N1 shares `AttackDispatch` with M13; E5 unseals the catapult's
+behaviour (M12); A4's AI pieces and the AI's soldier creation use M1's `HasPromotable`; idea 15 needs M9; idea 29 needs A1.
 
-## 7. Open decisions
+## 7. Decisions (2026-12-08)
 
-Each with the recommendation the survey reached.
-
-1. **The barracks promotion: a piece or a rule?** M1 (`training.original`, per building type, one shared filter, opens the
-   kind order, costs and slots) or a pick rule on `military.soldierUpgrade` (P1: only the level, S). Recommended: the piece,
-   with the rule asked by its base; idea 7 needs more than the pick.
-2. **May a rule's query name entities and carry read-only views?** Recommended: yes, read-only, only what the query names
-   (§2); morale (M11), work areas and the dispatcher's districts need it.
-3. **Exe constants: data or rule?** Recommended: data fields with the exe default where the value belongs to a definition and
-   does not vary at run time (animal limits, the military constants in one section per config def, grouped like the spec's
-   chapters); a rule where a mod needs a run-time value (the depot dispatch under an upgrade or a district).
-4. **The version line.** Recommended: stay 0.x with one version for the engine and the built-in mods; 1.0 when crossplay
-   with mods is settled.
-5. **How a shipped rule grows.** Recommended: a new member only when it answers the same question more fully (a `Pick`
-   beside `FirstLevel`); otherwise a new rule.
-6. **A client-only mod that patches simulation code.** Recommended: treat it as a simulation mod and warn on the mods screen,
-   rather than refuse it (a postfix that only reads stays harmless).
-7. **Raw `[ModApi]` setters.** Recommended: only for free state (P14); every other finding is answered by an operation, a
-   mark or "readable only".
-8. **The deprecation window.** Recommended: one released version.
-9. **Relations: teams only, or a pairwise table?** Recommended: the pairwise table (A1), symmetric, with a truce that is
-   neither enemy nor shared sight; `IsEnemyOf` stays the one predicate.
-10. **AI choices that need the world.** Recommended: pure numeric decisions as rules (A8); decisions that look at the match
-    as profile-selected pieces (A4–A7). The profile chooses which stack by name; global wrappers wrap the base name only.
-11. **Per-slot values with original peers.** Recommended: remake peers only; a match with a set value is not offered for
-    crossplay (P9).
-12. **Spectators.** Recommended: defer to milestone 4 (a slot kind and a presentation without a local player).
-13. **Retreat of stranded soldiers by ship from neutral harbours: refined or navalcombatfix?** Recommended: a refined layer
-    on `settlers.noHome` (`MoveToHome` already sends soldiers home across sea streets, S 0052eba0; they die only because the
-    harbour turned neutral and its street went, S 005b5370); navalcombatfix keeps `friendly` and `all` on top.
-14. **The attack button "ready" while the route's ship is busy with another fight** (S 00575510, S 0088a4cc: the count shown
-    and the soldiers sent differ). Recommended: refined, counting only a ship that can carry this fight.
-15. **The sea failure reason code** (the last harbour evaluated, S 005b6090). Recommended: fix outright as a UI-only bug once
-    no simulation reader is confirmed.
-16. **Refined promotion lock** (R1): the original tests the source soldier's job lock, so a script that locks level-3 swords
-    still lets level 2 rise to 3. Recommended: a refined layer on `MayPromote` testing the target level, once one shipped map
-    script with a soldier lock confirms the intent [inferred until then].
-17. **In-place promotion (M5)**: keep the life ratio (recommended) or the life points.
-18. **The ground-resource cap of 7**: a design limit, not a bug (it is consistent in `AddResourceAt` and the consumption);
-    recommended to leave it to mods through `map.resourceConsume`.
-19. **Mod states of ships**: from `FirstModState` (0x100), saved by core.game (recommended).
+1. **The barracks promotion is a piece**, `training.original` (M1), with three virtual steps: `PromotionLevels`,
+   `MayPromote`, `PromotionCost`. `HasPromotable` is a non-virtual query that asks `MayPromote`, so `CanStart` and `Finish`
+   cannot disagree. The slot order, the kind order and the make cost wait for a mod: a virtual step added later with
+   today's code as its base breaks nothing. A pick rule (P1) would open only the level, and idea 7 needs more.
+2. **A rule's query may name entities and carry read-only views of them**: view interfaces only, only what the query
+   names, and the rule calls no operation (§2).
+3. **Exe constants**: data fields with the exe default where the value belongs to a definition and does not vary at run
+   time (animal limits, the military constants in one section per config def, grouped like the spec's chapters); a rule
+   where a mod needs a run-time value (the depot dispatch under an upgrade or a district).
+4. **The version line**: 0.x, with one version for the engine and the built-in mods. 1.0 comes when milestone 4 is done
+   and lockstep with mods (P8) is proven between two remakes; crossplay stays the base game's (P9).
+5. **A shipped rule grows** by a new member only when it answers the same question more fully (a `Pick` beside
+   `FirstLevel`); otherwise a new rule.
+6. **A client-only mod that patches simulation code** counts as a simulation mod and is marked on the mods screen; it is
+   not refused.
+7. **Raw `[ModApi]` setters** only for free state (P14); every other finding is answered by an operation, a mark or
+   "readable only".
+8. **The deprecation window** is one released version.
+9. **Relations** are a pairwise table (A1), symmetric, with a truce that is neither enemy nor shared sight; `IsEnemyOf`
+   stays the one predicate, and an empty table writes nothing.
+10. **AI choices that need the world**: pure numeric decisions as rules (A8); decisions that look at the match as
+    profile-selected pieces (A4–A7). The profile chooses the stack by name; global wrappers wrap the base name only. A need
+    across every profile goes through the global rules (A8) and the relations (A1).
+11. **Per-slot values** are for remake peers only; a match with a set value is not offered for crossplay (P9).
+12. **Spectators** come with milestone 4 (a slot kind and a presentation without a local player).
+13. **The retreat by ship from neutral harbours is navalcombatfix's**, with all four values of `validRetreatHarbors`: its
+    pickups need missions without a fight and pickup timeouts (N2), which a refined copy would duplicate. Refined changes
+    nothing here: soldiers stranded by a lost harbour stray as in the original (`MoveToHome` S 0052eba0 sends them home
+    across sea streets; the street goes when the harbour turns neutral, S 005b5370).
+14. **The attack button "ready" while the route's ship is busy with another fight** (S 00575510, S 0088a4cc: the count
+    shown and the soldiers sent differ) is a refined fix that counts only a ship that can carry this fight. It changes who
+    fights, so it is simulation, not a UI fix.
+15. **The sea failure reason code** (the last harbour evaluated, S 005b6090) is fixed outright as a UI-only bug once the
+    code confirms that no simulation reader looks past `== 0`.
+16. **The refined promotion lock** (R1: the original tests the source soldier's job lock, so a script that locks level-3
+    swords still lets level 2 rise to 3): the shipped map scripts' `lockJob` calls are listed first. If none locks a
+    soldier level, R1 is dropped and the original's reading stands; otherwise a refined layer on `MayPromote` tests the
+    target level.
+17. **In-place promotion (M5)** keeps the life ratio, computed in integers; M5 itself stays "later".
+18. **The ground-resource cap of 7** is a design limit (`AddResourceAt` and the consumption both enforce it); a mod lifts
+    it through `map.resourceConsume`.
+19. **Mod states of ships** start at `FirstModState` (0x100) and are saved by core.game.
