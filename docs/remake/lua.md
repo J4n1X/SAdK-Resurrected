@@ -293,8 +293,7 @@ The match state is dropped. The original only clears `createQuestUi` and keeps e
 | Session | Libraries | Map scripts |
 |---|---|---|
 | offline (any mode) | all | run as specified |
-| compatibility mode with original clients | **no `logic`, no `gfx`**, as in a freshly started original process (the original registers them only offline; a leftover table from an earlier offline game would make peers diverge by process history [binary]) | the top-level chunk and the callbacks run; every `logic.x` call fails as in the original; the unguarded `menu.*` world edits run. The remake warns before such a match starts. **Or refuse scripted maps there: decision for the maintainer** |
-| remake peers only (refined or not) | all | run on every peer inside the tick; the map script is part of the map's content hash ([assets.md](assets.md) §7); `pl_getUser` and `getSpeed` follow §5.1; cinematics end by the rule of [sim-boundary.md](sim-boundary.md) §11 item 1 |
+| network match (remake peers only; the remake does not play with the original client) | all | run on every peer inside the tick; the map script is part of the map's content hash ([assets.md](assets.md) §7); `pl_getUser` and `getSpeed` follow §5.1; cinematics end by the rule of [sim-boundary.md](sim-boundary.md) §11 item 1 |
 
 The original's map scripts are single-machine logic (LR §8): quest targets evaluate `pl_getUser()` (37 call sites
 [data]), the quest machine waits for the local cinematic, scenario victory declares the local player the winner.
@@ -362,7 +361,7 @@ From LR §2.2 and §2.3, implemented once in the binding helpers so no binding g
 |---|---|
 | SIM | changes simulation state; runs inside the tick on every machine |
 | Q | deterministic read |
-| Q/cache | read of a cache the simulation refreshes on a phase (the per-player recount every 22 ticks, statistics samples): the staleness is part of the behaviour and is kept in compatibility mode |
+| Q/cache | read of a cache the simulation refreshes on a phase (the per-player recount every 22 ticks, statistics samples): the staleness is part of the behaviour and is kept |
 | RNG | draws from the simulation generator |
 | LOCAL | depends on the machine in the original; defined deterministically in the remake |
 | MSG | posts player messages (presentation, saved per player) |
@@ -640,8 +639,7 @@ public sealed class LogicPlayers : LuaLibrary
 ## 12. Open points
 
 1. MoonSharp in a fork, Lua-CSharp, or a port of Lua 5.0.2 (§2.1). **Decision for the maintainer.**
-2. Scripted maps in compatibility-mode matches with original clients: run without `logic` as the original does, or
-   refuse (§4.5). **Decision for the maintainer.**
+2. Answered 2026-12-10: matches are between remakes only, so scripted maps run with every library on every peer (§4.5).
 3. Whether the original's `strtod` depends on the precision control (§2.5).
 4. Whether any HUD path opens the book other than `menu.openBookDialog` (§6.1); if none, the quest-list widgets are
    dead code in the original.

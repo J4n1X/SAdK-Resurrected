@@ -1879,7 +1879,7 @@ advanced view, fewer tabs): the engine's tabs DISPLAY (`display`: the original's
 the window first, then the quality: the preset, render scale, upscaler, anti-aliasing, texture filtering; effects: SSAO,
 depth of field; performance: terrain cache, batching), GRAPHICS (`graphics`: landscape, objects, shadows, water and reflections), SOUND
 (the original's AUDIO group), CONTROLS (`keys`: core.game's INPUT group, then the key bindings), GAME (`game`: language,
-font, cursor, then the mods' game sections: core.game's GAME group, refined's switches), then the mods' own tabs
+font, cursor, then the mods' game sections: core.game's GAME group), then the mods' own tabs
 (core.game's MULTIPLAYER). The original's groups keep their controls, titles and look where a section has their name;
 every change applies at once, with no apply or cancel. Which settings are the engine's and which a mod's:
 [mods.md](mods.md) §6.2. The original's eight graphics values live in the engine's `RenderSettings` with the

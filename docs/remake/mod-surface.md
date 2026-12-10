@@ -2,7 +2,7 @@
 
 The plan to open the choices that still sit inside ported code, so that a mod which needs Harmony today can be written on
 marked, stable surfaces. It continues [mods.md](mods.md) §14 (whose items through §14.4 are built) and follows its rules:
-modding wins over everything but faithful-mode lockstep; core.game uses only what any mod can use; a mod can **define**
+modding wins over everything but lockstep between remakes; core.game uses only what any mod can use; a mod can **define**
 a thing, **react** to it and **act** on it. The state described is sadk-remake master 5dd7098 (2026-12-07), surveyed by
 area; paths are in sadk-remake, addresses `S <address>` in `/sadk_noav.exe`.
 
@@ -58,8 +58,7 @@ Criteria:
 - **Piece over rule** when the choice needs the world, has several steps, or keeps the behaviour's order of effects.
 - **Data over rule** when the value belongs to one definition and does not vary at run time.
 - **A pick rule is valid only when listing every candidate first changes no result**: the predicate reads state the loop
-  does not change before its pick. The doc comment cites the predicate's address and says so; the faithful capture proves
-  it. Example: the promotion's `SettlerSpawn::CanAffordGoodCost` S 00564320 only forwards to the stock read S 00539b90
+  does not change before its pick. The doc comment cites the predicate's address and says so; the regression capture proves it. Example: the promotion's `SettlerSpawn::CanAffordGoodCost` S 00564320 only forwards to the stock read S 00539b90
   [known], and nothing in the loop changes the output stock before the pick.
 - **A rule's query may name entities and carry read-only views of them** (decision 2, §7): `BuilderFinishedQuery`
   (`src/Sadk.Simulation/Settlers/BuilderFinishedRule.cs:18`) and `GroupSuperiorityQuery` (with `ISacrificesView`) already
@@ -92,14 +91,12 @@ simulation thread (P6).
 
 What exists [known]: one `Harmony` instance per mod id (`src/Sadk.Engine/Mods/ModSet.cs:250`); after the entry points a
 report lists the patched methods by method (`:263-264`, `:664-680`), shown in the log and on the mods screen after Apply;
-unload calls `UnpatchSelf` (`:718`). **Two peers whose mods patch different simulation code are not refused**: the join
-hash (`src/Sadk.Session/Net/NetSession.cs:438-445`) hashes the match identity, which holds the registry checksum, the
-match set by id and version, systems, rules, settings and named implementations (`src/Sadk.Engine/Simulation/MatchIdentity.cs:73-83`),
-but no patch; a mod with only a client assembly that patches simulation code is not in the match set at all
-(`src/Sadk.Engine/Mods/ModCatalog.cs:94-98`); the match set has no content hash yet (mods.md §9.1). Such peers part at the
-first diverging checksum. Crossplay mode follows the protocol version alone (`NetSession.IsCrossplay`,
-`src/Sadk.Session/Net/NetSession.cs:358`) and leaves the match settings off the wire (`PrepareWireDescription`); no check
-was found that a remake offering it runs only the base game [inferred from search].
+unload calls `UnpatchSelf` (`:718`). **Two peers whose mods patch different simulation code are refused** [implemented,
+sadk-remake 3a3d690, P8]: the join hash (`NetSession.ContentHash`) hashes the match identity, which holds the registry
+checksum, the match set, systems, rules, settings and named implementations, and, when there are any, the patches on
+simulation code and the content hashes of the mods that are not built in; a client-only mod that patches simulation code
+is in the match set (decision 6). The remake plays only with other remakes; the join hash also folds in the lockstep build
+id (`LockstepBuild.Id`, mods.md §9.1).
 
 | id | mechanism | size |
 |---|---|---|
@@ -113,7 +110,7 @@ was found that a remake offering it runs only the base game [inferred from searc
 
 | id | mechanism | size |
 |---|---|---|
-| P17 | **Match-scope pieces and systems** [implemented, sadk-remake 223d594]. Pieces and systems are resolved per match as rules are: `Setting =` names a startup or a match bool, a piece's `[MatchSetting]` properties are set per match (`NamedImplementations.ForMatch` builds the stacks that hold such a piece anew for each world; `World.Named` is the match's set), a system switched off is not made; the identity records the stacks bottom first as `owner:class[label=value,…]` and the systems made. A match without such a mod resolves the same stacks and writes the same bytes as before. navalcombatfix needs it for every key, and refined's piece-based fixes will | M |
+| P17 | **Match-scope pieces and systems** [implemented, sadk-remake 223d594]. Pieces and systems are resolved per match as rules are: `Setting =` names a startup or a match bool, a piece's `[MatchSetting]` properties are set per match (`NamedImplementations.ForMatch` builds the stacks that hold such a piece anew for each world; `World.Named` is the match's set), a system switched off is not made; the identity records the stacks bottom first as `owner:class[label=value,…]` and the systems made. A match without such a mod resolves the same stacks and writes the same bytes as before. navalcombatfix needs it for every key, and core.game's piece-based fixes use it [implemented, sadk-remake 1ff850e] | M |
 | P18 | **Per-slot match values.** `MatchSlot.Values` (a remake addition, written only when non-empty, so an original set-up keeps its bytes; a format version bump reads both), declared by a mod with `SettingScope.Slot`, shown as a column in the free-game rows and the lobby room, carried host to joiners like match settings; a rule parameter `[SlotSetting("name")] int[]` gets one value per slot. Feeds the AI profile per slot, start rules and handicaps (§4.4). Remake peers only (decision 11) | M |
 
 ### 3.4 The port-time obligation
@@ -126,17 +123,17 @@ was found that a remake offering it runs only the base game [inferred from searc
 | P15 | **Pieces hold no match state** (policy): state stays on the entity, behind operations, or in a mod's `[Saved]` component | — |
 | P16 | **Every opened operation emits the event of its state change** (policy; the areas name the events) | S |
 
-### 3.5 Faithful mode and lockstep per kind
+### 3.5 Regression capture and lockstep per kind
 
 | kind | base | proof | identity and lockstep |
 |---|---|---|---|
-| pick rule, new rule member | the original's first match / an explicit `Original…` member | faithful capture identical | a layer makes the rule set layered: fingerprint in the checksum and identity; no crossplay (P9) |
+| pick rule, new rule member | the original's first match / an explicit member | regression capture identical | a layer makes the rule set layered: fingerprint in the checksum and identity |
 | piece steps | the original's code split into steps, called on the top of the stack | capture; splits are the riskiest move (order of side effects) | the `Named` part only when a mod registers |
 | operation | the original's transition, also called by core.game | capture, a test per operation | calling it needs a simulation assembly, so the mod is in the match set |
 | event | emitted unconditionally | a world without handlers ticks byte-identically | none |
 | data field with an exe default | the exe value | registry checksum unchanged while empty | registry checksum when a mod sets it |
 | mod state (`[Saved]`) | none | `[Saved]` reflection | checksummed after the original's records |
-| per-slot value, slot setting | empty | setup bytes unchanged while empty | host to joiners; no crossplay when set |
+| per-slot value, slot setting | empty | setup bytes unchanged while empty | host to joiners |
 | Harmony patch | — | — | the identity's `Patches` part (form 4) and the patches' fingerprint in the checksum (P8) |
 
 Building a candidate list or a query field must draw no number and take no id (the world's thread and random fences).
@@ -161,16 +158,15 @@ the promotion due when `CanStart` S 00569b60 holds (switched on, a coin in the i
 S 00569940 over `FindUpgradableSoldier` S 005698a0: a source level `0 .. max−1`, not locked, in the output stock).
 `Finish` S 00569970 moves the coin to the output stock, makes up to two tries flipping the kind, scans the target levels
 `0 .. max` for the first whose cost the output stock can pay, makes it, requests the coin again, and refunds the coin when
-both tries fail. `CanStart` and `Finish` already disagree in the original in three ways, and faithful mode keeps them:
-`Finish` may make a level-0 soldier from a weapon and a drink ([original-bug], refined's `PromoteOnlySoldiers`), it reads
+both tries fail. `CanStart` and `Finish` already disagree in the original in three ways, and the original's code shows them:
+`Finish` may make a level-0 soldier from a weapon and a drink ([original-bug]; core.game's `CoreGameSoldierUpgrade` promotes only soldiers), it reads
 no job lock, and it reads the data costs where `CanStart` assumes "the level below". A disagreement costs a refunded coin
 and a worker cycle (333 + 55 ticks) for nothing. An order-only change cannot add one; a filter applied only in `Finish`
 would make the barracks cycle forever, so a filter, when a mod needs one, is a rule that `CanStart` and `Finish` both ask.
 
 **M1 `military.promotionOrder`** [implemented, sadk-remake 90ee462] (rule `IPromotionOrderRule`, beside `military.soldierUpgrade` in
 `src/Sadk.Simulation/Military/Barracks/`): the target levels in the order `Finish` tries them for one kind. Query
-`PromotionOrderQuery(Player, Kind, FirstLevel, TopLevel)`, where `FirstLevel` is `military.soldierUpgrade`'s answer, so
-refined's layer keeps working unchanged; the base answers `FirstLevel .. TopLevel` ascending, the original's scan. `Finish`
+`PromotionOrderQuery(Player, Kind, FirstLevel, TopLevel)`, where `FirstLevel` is `military.soldierUpgrade`'s answer, so core.game's `CoreGameSoldierUpgrade` keeps working unchanged; the base answers `FirstLevel .. TopLevel` ascending, the original's scan. `Finish`
 tries the answer's levels inside `FirstLevel .. TopLevel` in its order, then every level of that range the answer left out,
 ascending: the rule changes only the order, so `CanStart` and `Finish` cannot disagree. `SoldierType` and `Active` stay
 the instance's state, with no setter (P14: a cursor and a transition). The community mod becomes:
@@ -190,9 +186,8 @@ public sealed class HighestFirst(IPromotionOrderRule below) : PromotionOrderLaye
 
 A rule and not a piece: its input is read only (nothing in the loop changes the output stock before the pick:
 `SettlerSpawn::CanAffordGoodCost` S 00564320 only forwards to the stock read S 00539b90 [known]), and rules take match
-settings today, so a match chooses "highest first" in the lobby as it chooses refined's fixes; pieces take them only with
-P17. With only core.game the base answers the original's order and a match records no layer. Proof: a faithful capture of
-a barracks-heavy run and a test mod `HighestFirstMod`. Not opened until a mod asks: a filter both tests ask (idea 7, R1),
+settings today, so a match chooses "highest first" in the lobby as it chooses core.game's match settings; pieces take them only with
+P17. With only core.game the base answers the original's order and a match records no layer. Proof: a regression capture of a barracks-heavy run and a test mod `HighestFirstMod`. Not opened until a mod asks: a filter both tests ask (idea 7, R1),
 the kind order of `Finish`'s two tries (S 00569970, +0x08), the slot order (S 00566920), the promotion's cost (S 00569ba0)
 and the make cost (`gp_addCost`, S 00564320, S 00564340); a piece `training.original` (a policy per building type) comes
 when a mod needs the world or the order of effects.
@@ -284,9 +279,7 @@ The translated texts are built (English and German); the button still borrows th
 carried over: the original mod's save repairs and crash guards (the remake's id references and guards make them moot).
 
 As built (0bbebb9): the state is in two systems, one per half (`CombatBook` `navalcombatfix.combat`, `InvasionSystem`
-`navalcombatfix.invasion`), not one `NavalBook`; the expedition layer is `InvasionExpedition`; `OwnHarbourSeaLink` uses the
-game's link while its reach is above 0 and the mod's own otherwise, so core.game's `Reach`/`IsReachableBySea` follow and no
-`military.attackReach` layer is needed; no core.game change was needed. Deviations from the C++, marked in the code: the
+`navalcombatfix.invasion`), not one `NavalBook`; the expedition layer is `InvasionExpedition`; `OwnHarbourSeaLink` uses the game's link and falls back to the mod's own link when the game's link has no ship, so core.game's `Reach`/`IsReachableBySea` follow and no `military.attackReach` layer is needed; the sea-attack fix (count a ship only if it can carry the fight) is the `SeaLink` base in core.game, below the mod [implemented, sadk-remake 1ff850e]. Deviations from the C++, marked in the code: the
 send uses the widened landing the count used (the original repeats the narrow range test inline in S 00575510, so soldiers
 it counted were never sent); the attack button sees the widened landing (S 00575850 stays narrow inline in the original;
 the mod's README states the wider rule); pickups board in a state of their own (the game's state 2 ends at once for a
@@ -296,10 +289,10 @@ sea connections; defenders on the same continent walking while those across the 
 [TODO: a play-test in the game; the computer players made no attack in a 40,000-tick match on MP_6P_ship_ahoi, so the
 mod's effect on them is unseen.]
 
-Refined fix or mod feature (most of the mod is deliberate design, [../navy-and-military.md](../navy-and-military.md) §7):
-the retreat by ship stays the mod's with all four values of `validRetreatHarbors`, and refined leaves soldiers stranded by
-a lost harbour to stray as the original does (decision 13); "count a ship only if it can carry this fight" is a refined fix
-(decision 14) [implemented, sadk-remake 3d6a419: refined's match setting `seaAttackShips`]; the sea reason code (the last
+Base-game fix or mod feature (most of the mod is deliberate design, [../navy-and-military.md](../navy-and-military.md) §7):
+the retreat by ship stays the mod's with all four values of `validRetreatHarbors`, and core.game leaves soldiers stranded by
+a lost harbour to stray as the original does (decision 13); "count a ship only if it can carry this fight" is a fix in
+core.game's base (decision 14) [implemented, sadk-remake 3d6a419 as a match setting, 1ff850e as the `SeaLink` base, always on]; the sea reason code (the last
 harbour evaluated, S 005b6090) only picks the attack button's failure text and is fixed outright (decision 15)
 [implemented, 3d6a419; known: every simulation reader, the computer player `AiMilitarySystem.cs:591/606`,
 `Military_IsAttackAvailable` S 00575b50 and the counts' availability test, asks only whether the availability is 0, and no
@@ -374,7 +367,7 @@ statistics graph's eight fixed series. The AI's two soldier kinds stay (the deci
 ## 5. Mod ideas that need Harmony today
 
 New ideas, none among those of 2026-10-28 or the §14.4 list; each was checked against what is possible today. "Kind" is a
-mod feature unless marked refined (a fix of the original's bug).
+mod feature unless marked base fix (a fix of the original's bug in core.game).
 
 | # | area | idea | what the player gets | surfaces | size |
 |---|---|---|---|---|---|
@@ -409,7 +402,7 @@ mod feature unless marked refined (a fix of the original's bug).
 | 29 | navy | **Allied sea lanes** | team mates' harbours carry each other's settlers and goods | N8, A1 | M |
 | 30 | navy | **Blockade** | an enemy warship at a harbour exit closes the sea street until driven off | N8, N7, a dock query | L |
 | 31 | navy | **Larger ships** | hold and soldiers per voyage by tribe or sacrifice; a cap on soldiers per mission | N9 | S |
-| 32 | navy | **Survivors swim ashore** | settlers aboard a sinking ship near a coast reach land wounded (also a refined candidate beside `shipLostOnDefeat`) | N10, N6 | S |
+| 32 | navy | **Survivors swim ashore** | settlers aboard a sinking ship near a coast reach land wounded (also a base-game fix candidate beside `shipLostOnDefeat`) | N10, N6 | S |
 | 33 | navy | **Colonial outposts** | an expedition founds a chosen building (a fishing hut, a lookout) with its own cargo | N3 | M |
 | 34 | navy | **Lookout ships** | ships and expeditions see farther by research or tribe | N11 | S |
 | 35 | navy | **Pirates** | a neutral raider fleet lands raiders at unguarded harbours; needs a fight factory and a non-player ship owner | N2, N1, a fight factory (military) | L |
@@ -418,20 +411,20 @@ mod feature unless marked refined (a fix of the original's bug).
 ## 6. Order of work
 
 Each step lands as one squashed commit with its surfaces marked, the SDK guide's sections, a test mod that builds
-**without Harmony**, and the faithful capture identical. Each round gets its own costed plan. A surface whose only users are
+**without Harmony**, and the regression capture identical. Each round gets its own costed plan. A surface whose only users are
 idea mods lands with one of them, built as its test mod, or waits.
 
 | round | content | size |
 |---|---|---|
 | 1. The promotion and the rule foundation | M1 (`military.promotionOrder`), M2, M3 with `HighestFirstMod`, so the community mod drops Harmony; P2 (layer classes), P5 + P3 (versions, record policy) | about 3 days |
-| 1, beside it | P17 (match-scope pieces and systems), the mechanism navalcombatfix and refined's piece-based fixes need | about 2 days |
-| 2. navalcombatfix | N1–N6 and M13's `military.attackReach`, refined's "ready" fix (decision 14) [implemented, sadk-remake a9cdf40, 99c5439, 3d6a419]; then navalcombatfix itself (`src/Mods/NavalCombatFix`) [implemented, 0bbebb9] | about 2 weeks |
+| 1, beside it | P17 (match-scope pieces and systems), the mechanism navalcombatfix and the piece-based fixes need | about 2 days |
+| 2. navalcombatfix | N1–N6 and M13's `military.attackReach`, the "ready" fix (decision 14) [implemented, sadk-remake a9cdf40, 99c5439, 3d6a419; in core.game's base, always on, 1ff850e]; then navalcombatfix itself (`src/Mods/NavalCombatFix`) [implemented, 0bbebb9] | about 2 weeks |
 | 3. Lockstep with mods | P7, P8, P10 (patch report, patches and content hashes in the identity, failure text) [implemented, sadk-remake 3a3d690]; P9 dropped with crossplay (2026-12-10) | about 4 days |
 | 4. Port-time obligation | P12, P13, P14, P6, so a choice found later opens in days | about 4 days |
 | before 1.0 | P4 (API baseline) | about 2 days |
 | when a mod asks | the events and marks M6, M9, M16, E9, E11, A2; the economy (E1–E12); the AI and match (A1–A15 with P18); M4, M5, M7, M8, M10–M12, M13's other two rules, M14, M15; N7–N11; P1, P11. Each lands with the mod that asks, or an idea mod built as its test mod | — |
 
-Dependencies: P2 before any rule gains a member; P17 before navalcombatfix and before any refined fix built on a piece;
+Dependencies: P2 before any rule gains a member; P17 before navalcombatfix and before any base fix built on a piece;
 P9 needs P7's list of simulation patches, not P8; N1 shares `AttackDispatch` with M13; E5 unseals the catapult's behaviour
 (M12); idea 15 needs M9; idea 29 needs A1.
 
@@ -463,18 +456,16 @@ P9 needs P7's list of simulation patches, not P8; N1 shares `AttackDispatch` wit
 11. **Per-slot values** are written only when set, so a set-up without them keeps today's bytes.
 12. **Spectators** come with milestone 4 (a slot kind and a presentation without a local player).
 13. **The retreat by ship from neutral harbours is navalcombatfix's**, with all four values of `validRetreatHarbors`: its
-    pickups need missions without a fight and pickup timeouts (N2), which a refined copy would duplicate. Refined changes
-    nothing here: soldiers stranded by a lost harbour stray as in the original (`MoveToHome` S 0052eba0 sends them home
+    pickups need missions without a fight and pickup timeouts (N2), which a copy in core.game would duplicate. core.game changes nothing here: soldiers stranded by a lost harbour stray as in the original (`MoveToHome` S 0052eba0 sends them home
     across sea streets; the street goes when the harbour turns neutral, S 005b5370).
 14. **The attack button "ready" while the route's ship is busy with another fight** (S 00575510, S 0088a4cc: the count
-    shown and the soldiers sent differ) is a refined fix that counts only a ship that can carry this fight. It changes who
+    shown and the soldiers sent differ) is a base-game fix (core.game's `SeaLink` base) that counts only a ship that can carry this fight. It changes who
     fights, so it is simulation, not a UI fix.
 15. **The sea failure reason code** (the last harbour evaluated, S 005b6090) is fixed outright as a UI-only bug once the
     code confirms that no simulation reader looks past `== 0`.
-16. **The refined promotion lock** (R1: the original tests the source soldier's job lock, so a script that locks level-3
+16. **The promotion lock** (R1: the original tests the source soldier's job lock, so a script that locks level-3
     swords still lets level 2 rise to 3): the shipped map scripts' `lockJob` calls are listed first. If none locks a
-    soldier level, R1 is dropped and the original's reading stands; otherwise M1's filter rule, asked by both tests, gets
-    a refined layer that tests the target level.
+    soldier level, R1 is dropped and the original's reading stands; otherwise M1's filter rule, asked by both tests, gets a core.game layer that tests the target level.
 17. **In-place promotion (M5)** keeps the life ratio, computed in integers; M5 itself stays "later".
 18. **The ground-resource cap of 7** is a design limit (`AddResourceAt` and the consumption both enforce it); a mod lifts
     it through `map.resourceConsume`.

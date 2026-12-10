@@ -7,10 +7,12 @@ The renderer's own decisions and what the testbed viewer found: [`remake-renderi
 ## 1. Goals that shape the layout
 
 - **Modding is the top priority** (maintainer, 2026-10-18): making mods as easy as possible is the most important
-  thing the remake has to do. Where an ease-of-modding choice competes with anything but compatibility mode's
-  lockstep, modding wins.
-- **Two modes.** A *compatibility mode* runs in lockstep with the original client: same simulation results tick by
-  tick, same quirks where they change simulation state. A *refined mode* fixes the original's bugs and jank.
+  thing the remake has to do. Where an ease-of-modding choice competes with anything but lockstep between
+  remakes, modding wins.
+- **One simulation, bugs fixed** (the maintainer, 2026-12-10). The base game (`core.game`) ports the original's rules
+  and fixes the original's bugs; the original's behaviour is noted as `[original-bug] S <address>` in the code's doc
+  comment. A change of taste is a match setting, off by default. The remake plays only with other remakes, in lockstep:
+  same simulation results tick by tick on every peer. It does not play with the original client.
 - **Everything moddable,** down to core systems such as pathfinding.
 - **No original data shipped.** The remake reads the player's own installation.
 
@@ -20,7 +22,7 @@ The renderer's own decisions and what the testbed viewer found: [`remake-renderi
   the findings of [`remake-rendering.md`](remake-rendering.md) §4 were made). Rendering, input, audio, UI and tools use
   it.
 - The **simulation is a plain C# library** without Godot nodes. It runs headless: for tests, for replays and for
-  the tick-by-tick comparison against the original's checksum (`sim/logic-core.md` §3.6).
+  the regression capture (fixed sessions whose per-tick checksums, state hashes and saves are compared before and after a change; every difference must be a named, intended change; checksum algorithm: `sim/logic-core.md` §3.6).
 - **C# everywhere:** simulation, presentation, UI, tools and mods. No GDScript. One language means one build, one
   mod format (assemblies) and Harmony reach over every layer.
 
@@ -64,8 +66,8 @@ generic only where it is cheap now and expensive to add later; otherwise wait un
 | Simulation tick | fixed 10 ticks per second at speed 1, single precision | — |
 | Lua scripting | runtime and API mechanism | the `logic.*` functions |
 
-Not abstracted: the grid, the tick, the number model. Compatibility mode rests on them, and a degree of freedom
-there is a way to break lockstep.
+Not abstracted: the grid, the tick, the number model. Lockstep rests on them, and a degree of freedom
+there is a way to break it.
 
 ## 5. Types, instances and components
 
@@ -109,8 +111,7 @@ registry.Building("brauhaus").Get<ProductionDef>().Output["yeast"] = 1;
 
 - **The UI never changes simulation state.** Every player action is a `GameCommand`: queued, sent in lockstep,
   executed on every machine at the same tick. Commands that exist in the original carry its wire id (for example
-  `ToggleProduction` = `0x2000A`, a toggle like the original's), so compatibility mode can talk to original
-  clients.
+  `ToggleProduction` = `0x2000A`, a toggle like the original's), which the remake's own wire uses.
 - **Panels are generic.** A component that implements `IInspectable` describes what it shows (progress, goods rows,
   buttons) and which command a button sends; Godot draws the description. A mod's new component brings its panel
   rows and actions with it.
@@ -128,7 +129,7 @@ registry.Building("brauhaus").Get<ProductionDef>().Output["yeast"] = 1;
   layout files there) is a goal for the tooling.
 - Godot's scene files (`.tscn`) serve the remake's own development, not moddable UI: they are not made for several
   mods changing one scene, and their scripts are node classes.
-- Option for compatibility mode: `base` reads the original's layout XML from the player's installation, as it does
+- `base` reads the original's layout XML from the player's installation, as it does
   the property scripts.
 
 ## 7. Determinism rules for simulation code
@@ -149,7 +150,7 @@ registry.Building("brauhaus").Get<ProductionDef>().Output["yeast"] = 1;
   `data\game\scripts\properties`, the settings XML), so no original values are shipped.
 - **Names are the keys** inside the remake; `core.game` keeps each entry's original id as data. The original's maps and
   saves store those ids, and its tables are iterated in order of the **signed** id, which changes simulation
-  results (`sim/properties-data.md` §2.1). Compatibility mode keeps both.
+  results (`sim/properties-data.md` §2.1). The remake keeps both.
 - **How the entries are made: by running the original's property scripts.** The 22 Lua scripts are a program that
   the original runs at every start through its bindings (`bp_create`, `gp_…`, `cfg_set…`; `lua-surface.md`
   §3.3, `sim/properties-data.md`). The remake runs the same scripts with its own Lua runtime and its own

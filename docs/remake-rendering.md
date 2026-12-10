@@ -70,7 +70,7 @@ The shadow defaults are far heavier than the original's single map; settling the
 - The fixed-function and low-shader paths: the pre-animated water frames, the radial terrain alpha (it exists only
   below shader level 2, `rendering.md` §3.3) and the `ffp` techniques.
 - The caustics pass: as shipped it adds nothing (`rendering.md` §3.5).
-- Ambient swarms: dormant in the original (`ambient-swarms.md`); a refined mode that wants flocks needs its own
+- Ambient swarms: dormant in the original (`ambient-swarms.md`); a mod that wants flocks needs its own
   models.
 
 ### 2.5 Objects and UI

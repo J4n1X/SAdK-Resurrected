@@ -16,10 +16,11 @@ the mods) demonstrates that understanding; it is not the point.
 - **Understanding first.** Build the model brick by brick. A change that makes something "work" without an
   understood, evidence-backed reason is a regression: it buries the knowledge the project exists to capture.
 - **End goal: a remake** in Godot (maintainer, 2026-10-12), C# throughout (2026-10-14). It ships no original data,
-  keeps every system moddable (Harmony-patchable assemblies, data, Lua), and has two modes: a *compatibility mode*
-  in lockstep with the original client (crossplay) and a *refined mode* that fixes the original's bugs. When you
-  document a quirk, say whether it changes simulation state (compatibility mode must reproduce it) or is
-  presentation only. The remake's code lives in its own repository (`sadk-remake`); its design lives here.
+  keeps every system moddable (Harmony-patchable assemblies, data, Lua), and has one simulation: the base game
+  fixes the original's bugs (the maintainer, 2026-12-10), and the remake plays only with other remakes, never with the
+  original client. When you document a quirk, say whether it changes simulation state (the remake fixes it and notes
+  the original's behaviour as `[original-bug] S <address>`) or is presentation only. The remake's code lives in its
+  own repository (`sadk-remake`); its design lives here.
 
 **Milestones**
 1. ✅ Load into the 3D lobby village.

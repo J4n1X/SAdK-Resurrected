@@ -50,7 +50,7 @@ files: decrypted, the `.dds` files hold 756 MiB. 55 file names occur more than o
 | `<conversion folder>/<install id>/` | the converter | the converted tree in open formats, plus `conversion.json` (the source list and what each output was made from); the conversion folder is chosen at the first start (below) |
 | the game's folder: `settings.xml` | the game, at the first start and after each change | the installation's path and the conversion folder [implemented, maintainer 2026-10-15]; the language, `<Window>` (mode, size, screen, V-Sync, frame limit), `<Graphics>` ([renderer.md](renderer.md) §19) and `<Input>` (key bindings, [godot-capabilities.md](godot-capabilities.md) §6) [implemented 2026-10-15] |
 | `<user data>/cache/` | the game, on demand | engine-native forms of converted and modded assets (Godot binary meshes, baked animation textures, compiled shader variants), keyed by `(content hash, converter version, engine version)`; may be deleted at any time |
-| the game's folder | the installer | the engine (with `engine/` and the built-in base game's data in `base/`: `core.game`, `core.mainmenu`, later `core.lobby`) and, in `mods/`, the mods that ship with it: `refined`, `tools.assetbrowser`, `tools.mapviewer` (assemblies, shaders, the remake's own layouts) |
+| the game's folder | the installer | the engine (with `engine/` and the built-in base game's data in `base/`: `core.game`, `core.mainmenu`, later `core.lobby`) and, in `mods/`, the mods that ship with it: `tools.assetbrowser`, `tools.mapviewer` (assemblies, shaders, the remake's own layouts) |
 | `<user data>/mods/`, `mods-received/` | the player / transfers | mods ([mods.md](mods.md) §4) |
 | `<user data>/maps/`, `maps-received/` | the editor / transfers | map packages (§7) |
 | `<user data>/saves/`, `profiles/`, `settings.xml` | the game | saves, mod profiles, settings |
@@ -81,7 +81,7 @@ convert side by side. A conversion folder holds [implemented]:
 
 1. **Find the installation**: the recorded path, else the known install locations, else ask the player. Identify it
    by the build number (34688) and patch level (9212) and its language folder. An unknown build is converted with a
-   warning; compatibility mode is offered only for the known one. [implemented, maintainer's rule 2026-10-15] The
+   warning. [implemented, maintainer's rule 2026-10-15] The
    patch level is `[Lobby] patchlevel` of `game/settings/network.ini` (a file with a UTF-8 byte order mark). The
    executable is recognised by its hash among the known ones, the retail (SecuROM) and the DRM-free `SADK.exe`, which
    also gives the build (34688, the constant `g_BuildVersion` S 008793c0). The data files are compared with a
@@ -93,13 +93,13 @@ convert side by side. A conversion folder holds [implemented]:
      not count.
    - The player may ignore the warnings ("Ignore and continue" or "Quit"); the choice is remembered for exactly that
      state, so any further change is asked about again.
-   - The record keeps two **base game hashes**: one over every converted source (content) and one over the files the
-     original's build checksum covers (`scripts/**/*.lua`, `settings/**/*.xml`: the rules). They are the identity of
+   - The record keeps two **base game hashes**: one over every converted source (content) and one over the rules files
+     (`scripts/**/*.lua`, `settings/**/*.xml`). They are the identity of
      base game that network games compare (mods.md §9.1), so a modified installation cannot pass for an original one;
      a presentation-only change (textures, sounds, texts) leaves the rules hash alone.
    - [measured] The original installation converts with 0 differences. A patched copy (fog values raised in all 31
      map `.bin` sidecars, a changed `daytimes.xml`, three ini files) shows those 34 files; `daytimes.xml` changes the
-     rules hash, as it changes the original's own build checksum.
+     rules hash.
 2. **Check** at every start: compare the recorded list (relative path, size, modification time) with the disk. A
    difference: hash the file; if the hash changed, mark the outputs made from it for conversion. Moving the
    installation keeps the conversion valid when the hashes match at the new place.
@@ -131,13 +131,6 @@ convert side by side. A conversion folder holds [implemented]:
   call a match load makes) and checks that every type id it names (patterns, deposits, animals, doodads, spawn
   points) is registered. [measured] On the reference installation all 31 maps pass; 26 doodad types have a lifetime
   (25 resource and water signs at 3000 ticks, the empty sign at 30000).
-- **Compatibility records**: for every `scripts\**\*.lua` and `settings\**\*.xml` the converter keeps the container
-  header field +0x08 (the plaintext CRC-32), which is what the original's build checksum XORs
-  (`GameData_ComputeBuildChecksum` S 005ab800, DL §3). Without them the remake cannot answer an original client's
-  checksum in a compatibility-mode match. [measured] The reference installation contributes 171 files (157 Lua: the
-  property scripts, info pages, map tools, editor brushes and `graphic_main.lua`; 14 settings XML; `data\lobby` has
-  no such folders; map scripts and `menu.cfg` do not count) whose CRCs XOR to **0x555bfa51**. The conversion compares
-  its value with that one and reports a difference.
 - **Base reference resolution**: the original finds nearly every file by its bare lower-case name, whatever folders
   a reference names (§5.4). The converter applies that rule once to every reference written in the original's data
   (XML attributes, Lua path strings, `.npc` strings, KEX material texture names, the names the code builds) and
@@ -159,7 +152,7 @@ All assets are read through one virtual file system of **logical paths**. Layers
 
 1. the converted installation (the base game's content from the player's copy);
 2. the mods' `assets/` folders, in load order ([mods.md](mods.md) §5): first the built-in base game's (`core.mainmenu`'s, then `core.game`'s: the remake's shaders,
-   layouts, UI parts, visual-descriptor extensions; from `base/<id>/assets`), then `refined`'s when active, then the others;
+   layouts, UI parts, visual-descriptor extensions; from `base/<id>/assets`), then the others;
 3. the current map package's `assets/` folder, while that map is loaded [binding: a map's files before the base
    game's].
 
@@ -202,8 +195,8 @@ layers and then patched ([mods.md](mods.md) §6.6).
   (`ModelRef`, `TextureRef`, `SoundRef`, `ShaderRef`, `EffectRef`). Entries of the original name presentation by
   **gfx name**, resolved through the visual descriptors ([renderer.md](renderer.md) §5).
 - References are checked after the presentation documents are parsed ([mods.md](mods.md) §6.1 step 7): a missing
-  asset is logged once, naming the mod and entry that referenced it. In faithful mode the object is not drawn (as in
-  the original: "no match, no object, no error"); in refined mode a placeholder is drawn.
+  asset is logged once, naming the mod and entry that referenced it. By default the object is not drawn (as in
+  the original: "no match, no object, no error"); [TODO] a placeholder in its place, as a presentation setting.
 - The simulation never resolves an asset ([mods.md](mods.md) §8.3).
 
 ### 5.3a The engine asset layer [implemented 2026-10-15]
@@ -433,9 +426,9 @@ change or add files without touching it (§5.6).
 <name>.sadkmap
   map.xml                  manifest: id (the MapInfo UUID for converted maps), name, version, content hash,
                            format, players, size, title and description keys, required mods (id, version, hash),
-                           whether original clients can play it, the script profile (`scriptApi`: `original` or
+                           the script profile (`scriptApi`: `original` or
                            `remake-1`, lua.md §2.3)
-  world/<name>.s2m         the original layout, read by the original's reader (compatibility mode); maps made for
+  world/<name>.s2m         the original layout, read by the original's reader; maps made for
                            the remake later use the remake's own map format (§7.2)
   world/environment.xml    the contents of the original's `.bin` sidecar (skydome, light, fog, environment spheres)
   script/<name>.lua        the map script; script/<name>_<n><cutscene>.lua the camera paths
@@ -463,9 +456,7 @@ change or add files without touching it (§5.6).
 - A map adds assets, presentation XML (new visual descriptors, a patched skydome list) and scripts through its own
   layer; anything beyond that it brings as a bundled mod (§7.1) or names in `required mods`.
 - **Transfer**: the lobby announces the map's id and content hash; a peer without it receives the package as one
-  stream with a sliding window (today's assetshare sends one archive per file in 4 KB stop-and-wait blocks). A
-  compatibility-mode match with original clients can only use original maps (the `.s2m` and its companions), since
-  the original resolves nothing else.
+  stream with a sliding window (today's assetshare sends one archive per file in 4 KB stop-and-wait blocks).
 
 ### 7.1 Mods bundled with a map [idea of the maintainer 2026-10-15; to do]
 
@@ -485,13 +476,12 @@ content, code.
   mod received from a peer ([mods.md](mods.md) §7.4).
 - **Godot resources in the package**: materials, themes and scenes inside a zip load through the `vfs://` loader's
   cache copy (§5.3b).
-- **Compatibility mode**: a map with bundled simulation mods cannot be played with original clients.
 - Open: an installed mod with the same id but another content hash — the map's copy for that map (what the map was
   made with), or the installed one.
 
 ### 7.2 The remake's own map format (later) [draft]
 
-The `.s2m` stays the format of original maps, read bit-exactly for compatibility mode. Maps made with the remake's
+The `.s2m` stays the format of original maps, read bit-exactly. Maps made with the remake's
 editor need room for layers that mods add, so the remake's own format is a list of named, versioned sections, each
 owned by a system (engine grid layers, `core.game` sections, a mod's sections). A section of a mod that is not present is
 kept unread and written back unchanged. Designing it belongs with the map editor.

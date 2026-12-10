@@ -35,7 +35,7 @@ Sadk.Engine   ──►  Sadk.Session  ──►  Sadk.Simulation (core.game) (n
 Sadk.Presentation (Godot: renderer, audio, UI) ──► Sadk.Client (core.game), Sadk.MainMenu (core.mainmenu)
      ▲
 Sadk.Game (the executable)          Sadk.Headless (conversion, validation, replays)
-     mods (mods/<id>/bin): refined, tools.assetbrowser, tools.mapviewer, … built against the above
+     mods (mods/<id>/bin): tools.assetbrowser, tools.mapviewer, … built against the above
 ```
 
 **A run of the game:**
@@ -71,13 +71,13 @@ The proposals that change direction or cost real work, bundled:
 1. **Changing the mod set** — decided 2026-10-15: the set is unloaded in the process, with a leak check, instead of
    restarting the game into the new set ([mods.md](mods.md) §9.3).
 2. **The Lua package** — decided 2026-10-15: MoonSharp in a fork of our own ([lua.md](lua.md) §2.1).
-3. **Scripted maps in compatibility-mode matches with original clients**: run them without `logic` as a fresh
-   original process does, or refuse them ([lua.md](lua.md) §4.5).
+3. **Scripted maps in matches between remakes**: they run with `logic` on every peer inside the tick
+   ([lua.md](lua.md) §4.5). The remake does not play with the original client.
 4. **End of a cinematic in a remake multiplayer match**: when every peer has finished it, or for everyone when the
    first does ([sim-boundary.md](sim-boundary.md) §11).
-5. **`refined` as a simulation mod shipped with the game** — decided 2026-10-18: `refined` is a simulation mod shipped
-   with the game and enabled on the mods screen. Its fixes are game rules wrapping core.game's, each switchable as a
-   mod setting. Compatibility mode = `{core.game}`, or refined with every fix off ([mods.md](mods.md) §9.4, §14
+5. **The base game fixes the original's bugs** — decided 2026-12-10: there is no faithful simulation mode and no
+   `refined` mod. core.game's rules are the fixed rules, always on; the original's behaviour is noted as
+   `[original-bug] S <address>`; a change of taste is a match setting, off by default ([mods.md](mods.md) §9.4, §14
    item 7). The base game itself is built into the engine (decided 2026-10-22, [mods.md](mods.md) §11a.1).
 6. **Data-stage formats**: C# and Lua only in the first version ([mods.md](mods.md) §6.3).
 7. **DXT1 textures with one-bit alpha** — decided 2026-10-15, BC7 since 2026-10-25: re-encoded to BC7 (twice the
@@ -93,8 +93,8 @@ The proposals that change direction or cost real work, bundled:
 Also decided on 2026-10-15:
 
 - **UI stays XML.** Godot scenes (`.tscn`) were weighed as the form of moddable UI parts and rejected: they do not
-  merge across mods, their `res://` references bypass the virtual file system, and compatibility mode needs the
-  original's XML layouts anyway. Architecture §6 stands as written.
+  merge across mods, their `res://` references bypass the virtual file system, and the layouts come from the
+  original's XML anyway. Architecture §6 stands as written.
 - **Game elements are inspectable nodes** ([renderer.md](renderer.md) §4.6): every building, settler, animal and
   ship is a node that shows its state in the remote inspector, while drawing stays batched.
 - **The first implementation step** is the loader: the first-start conversion, the virtual file system and a loader

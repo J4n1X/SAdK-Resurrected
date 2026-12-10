@@ -69,8 +69,7 @@ source tree `src/Base/<id>/`), their code is the game's own assemblies, which th
 under `<Assemblies>` (`<Simulation>Sadk.Simulation.dll</Simulation>`) and the loader finds in the engine's load
 context [implemented]. `core.game`'s `assets/` holds the remake's own files (shaders, the remake's
 layouts and UI parts); the content converted from the player's installation is mounted below all mods as a layer of
-its own (assets.md §5.1). `refined`, a mod that ships with the game in `mods/`, carries the refined mode's simulation
-fixes as game rules (§9.4, §14 item 7).
+its own (assets.md §5.1). The base game's rules are the fixed ones (§9.4, §14 item 7).
 
 ## 3. Manifest (`mod.xml`) [draft]
 
@@ -117,7 +116,7 @@ editor tooling. Machine-written files (conversion records, caches) are JSON.
 
 | Source | Location | Notes |
 |---|---|---|
-| the player's mods | `<game folder>/mods/<id>/` or `<game folder>/mods/<id>.zip`; the mods that ship with the game (`refined`, `tools.assetbrowser`, `tools.mapviewer`) are among them; the built-in `core.*` are in `<game folder>/base/` | enabled per profile; a mod with `<EnabledByDefault>true</EnabledByDefault>` is on unless the profile switches it off; the built-in mods are always on and never stored |
+| the player's mods | `<game folder>/mods/<id>/` or `<game folder>/mods/<id>.zip`; the mods that ship with the game (`tools.assetbrowser`, `tools.mapviewer`) are among them; the built-in `core.*` are in `<game folder>/base/` | enabled per profile; a mod with `<EnabledByDefault>true</EnabledByDefault>` is on unless the profile switches it off; the built-in mods are always on and never stored |
 | received from peers | `<game folder>/mods/received/<id>-<version>-<hash>/` | kept apart from the player's own; used only for matches that need them; pruned by age |
 | development | folders given with `--mod-dir=<folder>[;<folder>]` | for working on a mod without copying it; wins over a player mod of the same id |
 
@@ -212,7 +211,7 @@ placement changes: who owns a setting, where it is stored and its scope stay as 
 - The base game: core.game's camera and cursor settings form the section `input` (the original's INPUT group) in the
   engine's `keys` tab (titled Controls), above the key bindings; its pause band and autosave the section `game` (GAME)
   on the engine's `game` tab, after the interface; its network games' settings its own tab `multiplayer`; the lobby
-  options are unlisted. core.mainmenu puts its menu background on the `game` tab, refined its section `refined`.
+  options are unlisted. core.mainmenu puts its menu background on the `game` tab.
 - Both options screens are made from the registry: core.game's panel in the original's look (a section named like one
   of the original's groups takes that group's bar and title; tab buttons beyond the template's eight go on along its
   row, 90 apart [the remake's own]) and the engine's own screen without core.game (which has no key bindings).
@@ -237,14 +236,14 @@ only the base game's code reads is a setting of its built-in mod (`core.game.*`)
 | smart cursor, pause band | `core.game` | only core.game's action panel, message boxes and pause panel read them |
 | autosave interval | `core.game` | core.game's match saving |
 | the six lobby options | `core.game` | the original's 3D lobby belongs to this game; stored only |
-| `refined.fieldBlessing`, `refined.groupedGoods` | `refined`, startup scope | that mod's rules |
+| `core.game.longWaterStreets`, `core.game.waterStreetLength` | `core.game`, match scope | the street planner's rule |
 
 **The options panel** is `core.game.options` (`engine.options` is routed to it): the original's `menuoptions.xml`
 frame with `menuIngameSettings.xml`'s tab control, its tabs and groups from the registry above
 ([renderer.md](renderer.md) §19 lists them). A setting an original control already shows is not repeated; a page whose
 groups do not fit scrolls. Every change applies at once, with no apply or cancel button; showing a value never writes
 it back (the original's `LoadOptionValue` S 005e55b0 snaps slider values when the panel opens, a menu bug not
-reproduced). Refined or faithful is not an option: it is the mod set (§9.4).
+reproduced). The simulation's rules are no option: the base game's are the fixed ones (§9.4).
 
 ### 6.3 Data stage [draft]
 
@@ -533,7 +532,7 @@ against Harmony; it is a rule for mod authors, and the per-tick checksum shows a
 
 Registry entries (data stage), new components and systems (assemblies), Harmony patches on any simulation method,
 Lua libraries for map scripts, new game commands. The tick order, the hex grid, the number model and the tick
-rate are not abstracted [binding §4]; a mod that changes them breaks compatibility mode and takes responsibility
+rate are not abstracted [binding §4]; a mod that changes them breaks lockstep and takes responsibility
 for it.
 
 ### 8.2 Presentation
@@ -574,7 +573,10 @@ simulation code is hashed with its client code (its patches may sit there); the 
 identity's `StartupSettings` part [implemented, sadk-remake 3a3d690, mod-surface.md P8].
 
 The **match set** is the list of simulation mods in load order with their identities; its hash is exchanged when
-a peer joins, together with the registry checksum (§6.5) and the engine version.
+a peer joins, together with the registry checksum (§6.5) and the engine version. The join hash
+(`NetSession.ContentHash`) also folds in the **lockstep build id** (`LockstepBuild.Id`, a SHA-256 over the sources of the
+lockstep assemblies), so two builds whose simulation code differs do not join; it is not in saves, replays or the match
+identity [implemented, sadk-remake 1ff850e].
 
 A map's bundled mods ([assets.md](assets.md) §7.1) belong to the match set while the map is played; they travel
 with the map.
@@ -613,22 +615,33 @@ whole; nothing of a mod may outlive its set:
 
 A different simulation set for a match (§9.2) is the same unload-and-load; the game does not restart.
 
-### 9.4 Compatibility mode, refined mode [draft]
+### 9.4 The base game's rules [implemented, sadk-remake 1ff850e]
 
-- **Compatibility mode** is the match set `{core.game}` (the built-in base game alone) with presentation-only differences allowed, so the simulation is
-  the original's tick by tick. Talking to original clients additionally needs the original's build checksum of the
-  installation's `scripts\**\*.lua` and `settings\**\*.xml` (`../data-loading.md` §3), which the remake computes
-  from the same installation.
-- **Refined mode** is `{core.game, refined}`. `refined` is a code mod shipped with the game, off by default and
-  enabled on the mods screen. Its fixes are implementations of game rules (§14 item 7) that wrap core.game's, each
-  switched by a match setting of its own (on by default, in refined's section on core.game's GAME tab of the options,
-  §6.2; chosen for each new match and fixed for it [implemented, sadk-remake e04a758]):
-  `refined.fieldBlessing` (the Blessing of the bountiful fields doubles every farm's grain, not only `corn`) and
-  `refined.groupedGoods` (a need whose building type is no entry of the good's group is admitted, so olympic flames
-  receive grouped goods). With every switch off
-  the rule set is core.game's and the match hashes as compatibility mode. Presentation refinements are not part of
-  it: they stay switches ([binding] rendering §2.3). [implemented, sadk-remake cc7eb02]
-- Further simulation mods turn a match into a modded match; it can still be refined or not.
+There is one base simulation, `core.game`, and no faithful mode (the maintainer, 2026-12-10): the original's bugs are
+fixed in its rules, always on, and the original's behaviour is named as `[original-bug] S <address>` in the rule's
+doc comment. A change of taste is a match setting, off by default. The remake plays only with other remakes; it does
+not play with the original client. The nine fixes are core.game's own rules:
+
+| Fix | core.game rule |
+|---|---|
+| Blessing of the bountiful fields doubles every farm's grain, not only `corn` | `CoreGameProductAmount` |
+| a need whose building type is no entry of the good's group is admitted (olympic flames receive grouped goods) | `CoreGameGroupMembership` |
+| a paved street split by a flag keeps both halves paved | `CoreGameStreetSplit` |
+| a paved street without its first carrier orders one (the original orders only the second) | `CoreGameStreetUpgrade` |
+| a place command places only what the sender's build menu offers (tribe, lock, construction time) | `CoreGamePlaceBuilding` |
+| the pattern flush | `CoreGamePatternFlush` |
+| soldier promotion | `CoreGameSoldierUpgrade` |
+| a strike rolls against the defender's blocking chance | `CoreGameStrike` |
+| a sea attack counts a ship only if it can carry the fight | the `SeaLink` base |
+
+The names `OriginalStreetSplit`, `OriginalStreetUpgrade`, `OriginalPlaceBuilding`, `OriginalPatternFlush` and
+`OriginalSoldierUpgrade` stay one release as obsolete aliases (diagnostic SADK0002). The two options of taste are core.game match settings, off by
+default (on core.game's GAME tab, §6.2; chosen for each new match and fixed for it): `core.game.longWaterStreets`
+(water streets of any depth) and `core.game.waterStreetLength` (the length, 12, range 2 to 40). A profile that names
+the retired mod `refined` loads with a warning. Presentation options are not part of the simulation: they stay switches
+([binding] rendering §2.3), and the faithful look stays a renderer preset.
+
+Simulation mods turn a match into a modded match (§9.1).
 
 ## 10. Saves and mods [draft]
 
@@ -648,10 +661,9 @@ A different simulation set for a match (§9.2) is the same unload-and-load; the 
   simulation (the base game alone, or mods of the presentation only: the match set holds no mod but the built-in ones),
   and the remake's extended `.aavx` when one does (`SimulationCatalog.ExtendedBy`). Both are the original's container keyed
   as a `.aav` (renaming keeps them readable); a save name stands for one file, so saving under a name removes the same
-  name under the other extension; the load panel lists both. That a `.aav` of the remake also loads in the original is
-  the faithful save layout's work (the remake's own fields still sit in the original's records; sadk-remake
-  `docs/known-bugs.md`).
-- Saves of the original (compatibility mode, `../sim/save-format.md`) store original ids; `core.game` maps them to keys
+  name under the other extension; the load panel lists both. The original is not meant to load a remake save: the `.aav` keeps the original's layout only up to the end of its
+  logic part, so one reader loads both the original's saves and the remake's.
+- Saves of the original (`../sim/save-format.md`, which the remake loads) store original ids; `core.game` maps them to keys
   through the original ids it keeps.
 
 ## 11. Tooling for mod authors [draft]
@@ -719,7 +731,7 @@ above the installation, below every other mod), and dependencies on them by id. 
 
 | Mod | Side | Holds |
 |---|---|---|
-| `core.game` | simulation + client | the game's content (it fills the engine's registry from the original's property scripts) and the logic that uses it, systems, `logic.*`, rendering and HUD, and the match networking: it behaves like a server already (lockstep, joining, the referee). `refined` requires it. Its assemblies are the engine's `Sadk.Simulation` (no Godot, namespace `Core.Game` with one sub-namespace per folder, `Core.Game.Village`, …) and `Sadk.Client` (Godot, `Core.Game.Rendering`), so another mod (a map editor) can require core.game and use its renderer. [implemented: the data stage (the original's property scripts, 892 records) and the renderer's entry point; the rest planned] |
+| `core.game` | simulation + client | the game's content (it fills the engine's registry from the original's property scripts) and the logic that uses it, systems, `logic.*`, rendering and HUD, and the match networking: it behaves like a server already (lockstep, joining, the referee). Its assemblies are the engine's `Sadk.Simulation` (no Godot, namespace `Core.Game` with one sub-namespace per folder, `Core.Game.Village`, …) and `Sadk.Client` (Godot, `Core.Game.Rendering`), so another mod (a map editor) can require core.game and use its renderer. [implemented: the data stage (the original's property scripts, 892 records) and the renderer's entry point; the rest planned] |
 | `core.mainmenu` | client | the main menu of `menumain.xml` over the 3D lobby village, made entirely of the panels and entries the mods declare through intents, its own included (§11a.4) [implemented]. Its assembly: `Sadk.MainMenu` (an assembly of its own: the loader reads a mod's entry points, intents and registrations from its assemblies, one mod id per assembly) |
 | `core.lobby` | client + network | the lobby world only: the traffic while the player is in the lobby (village, chat, rooms); it starts matches through `core.game`'s intents [planned] |
 
@@ -933,10 +945,10 @@ is one set of entries any mod extends, replaces or takes away, and nothing of it
    data is shipped). The converter may write the converted base definitions as XML for reference, generated in the
    player's data folder, never shipped. Unifying the original's per-tribe variants of a good (`stoneBav`/`stoneScots`,
    `pretzel`/`bread`, `halberd`/`claymore`) is deferred: their original ids are in maps, saves, commands and
-   checksums, which faithful mode keeps (§6.3; answers [binding] §13 item 1).
+   checksums, which the remake keeps (§6.3; answers [binding] §13 item 1).
 3. XML for manifests and every patchable presentation document; JSON only for machine-written files (§3).
-4. Decided 2026-10-18: `refined` is a simulation mod shipped with the game; its fixes are game rules switched by
-   mod settings (§9.4, §14 item 7).
+4. Decided 2026-12-10: the original's bug fixes are core.game's own rules, always on; there is no `refined` mod
+   (§9.4, §14 item 7).
 5. Consent per content hash for received code mods; data-only mods automatic (§7.4).
 6. Command ids of mod commands from a name hash (§6.7) versus a registry assigned at match start.
 7. Confirm that the original's simulation reads no value from the settings XML (§8.3).
@@ -973,7 +985,7 @@ Work, in this order:
    not by each mod (done, §14.2).
 2. **Placement rules.** A list of rules on the building definition (distance to water, terrain, neighbours, …) that the
    site check runs and that build mode shows, so valid sites appear without renderer code.
-3. **Named work behaviours.** The 12 original modes become registered behaviours (faithful mode keeps the original's
+3. **Named work behaviours.** The 12 original modes become registered behaviours (core.game keeps the original's
    code and order); `Production.Behaviour` names one; a mod registers its own. The original's job steps (walk to a
    cell, search a water or resource cell, play an animation, carry, take from and put into a building) become a step
    library behaviours are built from.
@@ -995,11 +1007,11 @@ Work, in this order:
    - Rules are pure functions of their query: no match state, no randomness, no state of their own. So the
      presentation may evaluate them, and the simulation thread needs no lock. Numeric parameters read from settings
      are a later extension.
-   - core.game implements every base rule as the original, with addresses (`Core.Game.Rules`,
-     `Simulation/Rules/OriginalRules.cs`).
+   - core.game implements every base rule as the original's rule with its bugs fixed (§9.4), with addresses; the
+     original's behaviour is named `[original-bug] S <address>` in the doc comment (`Core.Game.Rules`).
    - Saves (remake part v3) and command logs (format 6) record each rule's layers with the rest of the match identity
      ([sim-boundary.md](sim-boundary.md) §9.1); a load or replay with other rules warns. The rule set's fingerprint enters the world checksum and state hash only when a rule has more than one
-     layer, so compatibility mode's checksum is the original's.
+     layer, so a match with core.game's rules alone records none.
    - Mods may declare rules of their own under their id.
    - First rules: `production.productAmount` (`GetEntryWithModifiers` S 00661c50 with its literal-`corn` compare at
      S 00661c6f, `ApplyAmountDoubling` S 00663450; read by `DeliverProducts` S 00565990, `PutDownPackage::Update`
@@ -1034,14 +1046,14 @@ Work, in this order:
    Acceptance: a mod without C# moves the minimap, adds a button that sends an intent and replaces a panel's layout. A
    mod with C# replaces the minimap's view by its id.
 
-Constraint: in compatibility mode the registered original behaviours run in exactly the original's order with the
-original's random draws, so the checksum against the original holds; a mod that adds a behaviour makes the match
-remake-only (§9.4).
+Constraint: the registered original behaviours run in the original's order with the original's random draws (the
+regression capture holds them; every difference is a named, intended change); a mod that adds a behaviour makes the
+match a modded match (§9.1).
 
 ### 14.1 The first slice [decided 2026-10-27; planned]
 
 Items 2 and 3 with the Salzfeld as the first user (migration steps 1 and 2 of the data-driven concept: the frameworks
-in the engine, core.game's behaviours wrapped coarse and faithful; splitting them finer comes later).
+in the engine, core.game's behaviours wrapped coarse, as the original's code; splitting them finer comes later).
 
 - **Named work behaviours** [implemented, sadk-remake r3-behaviours]. A work behaviour is core.game's contract
   (`Core.Game.Work.IWorkBehaviour`, `[ModApi]`; its members drive core.game's `Worker` at its `Building`, so it is not an
@@ -1102,7 +1114,7 @@ in the engine, core.game's behaviours wrapped coarse and faithful; splitting the
   per production event and loses 0.05 every 600 ticks (`RegisterProductionEvent` S 00538460, `Statistics::Update`
   S 00537ba0): it counts products, and every original building produces well within 3000 ticks, so it reads full while
   it works. A step-built `Produce` registers one event per 600 ticks of its branch's `Act` ticks (at least one),
-  counting a long work as the short cycles it stands for; no original building runs a step list, so the faithful mode is
+  counting a long work as the short cycles it stands for; no original building runs a step list, so the behaviour is
   unchanged. Steps count in integers and draw
   only the simulation's random generator. The job saves (the village's remake section, `VillageRemakeStateSystem`, a
   second record `Remake Work Jobs` v0 after `Remake Buildings`, written only while a worker has a job: per worker in
@@ -1184,7 +1196,7 @@ in the engine, core.game's behaviours wrapped coarse and faithful; splitting the
   assembly since 2026-10-28; two kinds since 1cb6bec: the build menu offers `salzfeld.saltworksLandlocked` (no
   placement rule, recipe water, `Take`), and its code (`Salzfeld.cs`, a handler of `BuildingAdded`) turns one placed
   where the coastal type's rules allow into `salzfeld.saltworks` in the tick it was placed] (`src/Mods/Salzfeld`, `Salzfeld.csproj` against core.game's simulation, shipped in the
-  game's `mods/` like `refined`; the SDK guide's example of a content mod): `defs/salzfeld.xml`
+  game's `mods/`; the SDK guide's example of a content mod): `defs/salzfeld.xml`
   (the building, parent `oxenBreeding`, its own key `salzfeld.saltworks` and `Name` (its text key), `GfxName`
   `Saltworks`, working mode `Producing`, no produced settler, product `saltBav`, `IgnoreGoodCosts` (the salt's recipe is
   the salt mine's fish), `StockLimit` -1, `RestTime` 400, `WorkingRadius` 8, placement `placement.nearWater` 6, an
@@ -1388,8 +1400,8 @@ definition, an implementation registered by name, the base game's code moved as 
   that any mod can change any other thing. Its measure: **core.game uses only what any mod can use.** Wherever the base
   game reaches private code, a closed switch, a sealed panel or a hard-coded limit, that is a hole in the surface: every
   rule replaceable by name, every moment an event, every action an opened `[ModApi]` operation, every panel and menu
-  extensible, every limit data or a setting, the original's code staying the base implementation (faithful mode
-  byte-identical). The history: making the Salzfeld's second kind took about 80 lines in the engine and core.game,
+  extensible, every limit data or a setting, the original's code staying the base implementation (the regression capture
+  identical). The history: making the Salzfeld's second kind took about 80 lines in the engine and core.game,
   because a mod could neither react to the game (events went to the presentation only; now `World.On`) nor call what
   core.game's systems can do (their operations are private; `ChangeType` is the first opened). The pass is driven by
   the maintainer's examples of what a mod must be able to do (to come); each example becomes a test mod, and what it
@@ -1405,7 +1417,7 @@ definition, an implementation registered by name, the base game's code moved as 
   the water-street depth (`GameConfigDef.MaxWaterStreetWaterDepth`, data); on public but unmarked members the deposit
   sacrifice, most of the archery tower, the router and swaps, the first-person mode; blocked the rest. The work list,
   each item serving the ideas in brackets:
-  - mechanisms: refined-setting switches for named implementations, systems and components, numeric startup settings
+  - mechanisms: match-setting switches for named implementations, systems and components, numeric startup settings
     into rules (2, 3, 6, 8, 9); a typed component view for the client (1, 7);
   - named seams and rules (the original's code moved unchanged into the base implementation, proven byte-identical):
     `transport.returnDepot` with an `Accepts` test (2, 8); `FlagAdmission.CanDrop` and an overflow place in `FlagStacks`
@@ -1441,13 +1453,13 @@ definition, an implementation registered by name, the base game's code moved as 
   original's `ui.Hide UI` leaves shown (S 00491660 does not draw it).
   Steps 1 and 2 (the audit tool `Sadk.Headless audit` and the friendly foundation) are in sadk-remake 31ae102.
   **Round 1** [implemented, sadk-remake 5778b7d] covers transport and streets, military, navy, sacrifices and the map, each
-  idea a test mod in `tests/TestMods` that builds without Harmony on the `[ModApi]` surface, faithful mode byte-identical
+  idea a test mod in `tests/TestMods` that builds without Harmony on the `[ModApi]` surface, the regression capture identical
   (the six capture sessions' checksums, state hashes and save sections):
   - transport and streets: `transport.returnDepot` (`ReturnDepotChooser`, virtual `Accepts`; S 00557ef0), `SendOut`
     (`depot.SendOut(good)`), the good flags (`depot.PullsIn`), the overflow and carrier seams above, the rules
     `net.streetUpgrade` (S 00668e10), `movement.stepSpeed` (S 00773a40, S 00773ec0) and `net.waterStreet` (S 0052e550,
-    the length asked by the street planner, S 00663bf0); refined's `WaterStreetsByLength` (any depth, a length setting).
-    Test mods `WarehouseBanMod` (2), `ScotsRoadsMod` (6), `AntiStallMod` (8); 9 in refined;
+    the length asked by the street planner, S 00663bf0); core.game's water streets by length (any depth, a length setting: `core.game.longWaterStreets`, `core.game.waterStreetLength`).
+    Test mods `WarehouseBanMod` (2), `ScotsRoadsMod` (6), `AntiStallMod` (8); 9 in core.game;
   - military: the garrison policy `IGarrisonPolicy` named by `MilitarySection.Garrison` (capacity, wanted size, orders,
     surplus, fits and exchange, promotion, conquest, the computer players' threat), `military.groupSuperiority`,
     `MilitarySystem.ShootAt` (`b.ShootAt`), a non-soldier settler killed through the dying path (`Settler.Kill`). Test
@@ -1462,7 +1474,7 @@ definition, an implementation registered by name, the base game's code moved as 
   cell search, the coast and expedition queries), setters of packages, flags, fights and ships, and the systems' own
   cross-system calls turned into events.
   **Round 2** [implemented, sadk-remake 6f69bbb] covers the village, the settlers and the simulation core, the computer
-  players, map scripts, statistics and victory, each area with its test mod, faithful mode byte-identical (the capture's
+  players, map scripts, statistics and victory, each area with its test mod, the regression capture identical (the capture's
   checksums, state hashes and save sections; a reloaded save's whole bytes differ by the rules its remake part lists):
   - a mod's state: `[Saved]` members of its system or a `SavedComponentState` are saved by name in the save's extension
     part, loaded (an older or newer version of the state still loads) and in the checksum and state hash (`SavedFields`);

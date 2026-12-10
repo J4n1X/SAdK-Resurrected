@@ -56,15 +56,13 @@ most of them.
 
 ## 3. The original's techniques
 
-Recommendation codes: **keep** = reproduce exactly (simulation results, saves, the checksum or the faithful look
-depend on it); **adopt** = take the idea, implement with modern means; **Godot** = an engine mechanism does it;
+Recommendation codes: **keep** = reproduce exactly (simulation results, saves, the checksum, the regression capture or the faithful look depend on it); **adopt** = take the idea, implement with modern means; **Godot** = an engine mechanism does it;
 **drop**.
 
 ### 3.1 Simulation: keep exactly
 
 The original's simulation is cheap by construction, and almost every saving changes **which tick** something happens
-on or which stale value a decision reads. Two caches are saved and part of the lockstep checksum. Compatibility mode
-reproduces all of this bit for bit; refined mode may change a rule only where the refined rule set says so.
+on or which stale value a decision reads. Two caches are saved and part of the lockstep checksum. The remake keeps all of this bit for bit except where core.game fixes a bug of the original (`[original-bug]`); every such difference is a named, intended change.
 
 | Technique | Detail | Source |
 |---|---|---|
@@ -90,14 +88,12 @@ Two consequences for the remake's code:
 
 - **Presentation queries can never fill a hashed cache** (the original had to switch the path-cost cache off around
   one UI query; the remake makes it structural, [sim-boundary.md](sim-boundary.md) §6.1).
-- **Periods are data**, not constants ([binding] architecture §5: no `const`): a table per subsystem that refined
-  mode or a mod may change, and that compatibility mode leaves alone.
+- **Periods are data**, not constants ([binding] architecture §5: no `const`): a table per subsystem that a mod may change and that core.game keeps at the original's values.
 
 Adopted on the simulation side without changing results: the visited grid with a generation counter instead of
 clearing (MR §2.9; per-thread scratch if searches ever run off the main thread).
 
-The AI is a special case: a bit-identical AI matters only for crossplay matches with computer players and for
-replays compared against the original; AI §9 judges it a large effort and allows a replacement behind the same
+The AI is a special case: a bit-identical AI matters only for replays compared against the original (the remake does not play with the original client); AI §9 judges it a large effort and allows a replacement behind the same
 interface, which then keeps the periods as a table for the original's staggered feel.
 
 ### 3.2 Presentation: adopt
@@ -105,7 +101,7 @@ interface, which then keeps the periods as a table for the original's staggered 
 | Technique of the original | In the remake |
 |---|---|
 | the terrain block (4 × 4 cells) as the unit of culling, LOD, reveal and hiding objects; a quadtree with nearest-first order and a horizon occluder (R §2.5, WO §3.14) | block as the LOD unit, region (4 × 4 blocks) as the batch unit ([renderer.md](renderer.md) §4.3, §10.3); Redot's frustum culling; the visible block rectangle computed once per frame and shared |
-| terrain LOD 0 to 2 by distance with stitched edges (R §3.3) | nesting levels, geomorphing, instanced blocks ([renderer.md](renderer.md) §10.3); faithful mode draws the full grid |
+| terrain LOD 0 to 2 by distance with stitched edges (R §3.3) | nesting levels, geomorphing, instanced blocks ([renderer.md](renderer.md) §10.3); the faithful look draws the full grid |
 | one instanced renderer per map-object kind, batches of 50, instance colour (R §3.11) | MultiMeshes per kind and region with stable slots ([renderer.md](renderer.md) §4.2) |
 | objects hidden with their block until it is revealed (R §3.7) | the block reveal mask read in the vertex shader ([renderer.md](renderer.md) §4.5) |
 | cosmetic motion in vertex shaders (R §3.11) | the same, the route buoy included (RR §2.2) |

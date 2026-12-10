@@ -280,7 +280,7 @@ How the presentation uses these facilities [draft; suggestions forwarded by the 
     `GameMusicState` is made per match, so its `TribeTracksAdded` flags start clear in every match; the original's
     object lives for the whole process and never clears them (RE [audio.md](../sim/audio.md) §7 [known]), so from
     a second match on it keeps a tribe seen earlier out of the rotation. The per-match reset is a fix of that
-    presentation-only bug; a faithful mode keeps the flags for the process (`GameMusic_Init` S 0078c2b0 still adds
+    presentation-only bug; a faithful look setting would keep the flags for the process (`GameMusic_Init` S 0078c2b0 still adds
     the local tribe every match).
   - **World sounds** [implemented, sadk-remake b4dbe0c]: the effect API `IEffectSounds` (`Play3D`, `StopSourceSound`,
     sources released with their owner); the sounds the original names as code constants (doors, collapse, steps,

@@ -86,7 +86,7 @@ public readonly record struct SimClock(
     double TickInterval,    // 0.1 s (GameConfig; not a const, architecture §5)
     double NextTickTime,    // simulation seconds at which Tick + 1 is due
     double Now,             // accumulated simulation seconds (the original's accumulatedTime)
-    double SimDelta,        // this frame's scaled delta; 0 while paused or (refined) stalled
+    double SimDelta,        // this frame's scaled delta; 0 while paused or (better look) stalled
     double RealDelta,       // unscaled frame seconds: UI, camera, audio
     float  TimeScale,       // 0 paused, 1..3, cinematic blend values
     bool   Stalled,         // the lockstep gate refused a due tick this frame
@@ -131,7 +131,7 @@ public sealed class TickRecord             // immutable once published
   world's speed and back to 1 when it leaves the tree; `Step(n)` and `Flush()` for headless runs. Tick 0 runs in the
   first frame; all due ticks run in one frame without a cap; the tick interval comes from the registry
   (`GameConfig.GameSpeed`). A refused gate puts the accumulator back to one interval before the due time
-  (`Alpha(faithful)` follows the saw-tooth, refined holds 1). Hang reasons: the transport's, `NotStarted` (no tick
+  (`Alpha(faithful)` follows the saw-tooth in the faithful look, the better look holds 1). Hang reasons: the transport's, `NotStarted` (no tick
   yet: the original drops commands before tick 0) and `NoTick` (2 s of real time without a tick); `Submit` drops
   commands while hanging unless forced (`QueueGameCommand`). Net ticks: `S = NetTickLength × GameSpeed`, also offline
   (length 1); on the tick that closes a net tick: the transport's boundary commands, net tick + 1, the checksum hook,
@@ -164,8 +164,7 @@ public sealed class TickRecord             // immutable once published
   `N+2`, at the start of that tick before its subsystems (GC §3.2). Both are scheduled by `SimHost`; the UI only
   submits.
 - **Stall picture.** The original rolls the accumulator back when the gate refuses, which (inferred, not observed)
-  replays the last tick as a 10 Hz saw-tooth. Faithful mode keeps that; refined mode holds `Alpha` at 1 and
-  `SimDelta` at 0 while stalled. A switch ([renderer.md](renderer.md) §19).
+  replays the last tick as a 10 Hz saw-tooth. The faithful look keeps that; the better look holds `Alpha` at 1 and `SimDelta` at 0 while stalled. A look switch ([renderer.md](renderer.md) §19).
 
 ### 4.2 One presentation frame [draft]
 
@@ -180,7 +179,7 @@ public sealed class TickRecord             // immutable once published
 
 ### 4.3 Threading [the maintainer's decisions 2026-10-18 and 2026-11-03; implemented, sadk-remake 3cc8402]
 
-**The simulation runs on a thread of its own, in faithful mode too.** The original runs it on the main thread
+**The simulation runs on a thread of its own.** The original runs it on the main thread
 between UI and render, so every tick is paid for inside a frame. Determinism does not depend on that: it rests on
 the order of work *within* the simulation (the fixed system order, the single random stream, single-precision
 floats, commands at fixed ticks and gaps), and one simulation thread keeps that order exactly. Which frame a tick
@@ -234,7 +233,7 @@ seen at a placement were the building type's visuals being read and built on fir
 ([renderer.md](renderer.md) §10.5). The thread takes the tick's few milliseconds off the frame; `stats=true` logs a frame
 that waited for them as `drawwait`.
 
-**Refined mode** [TODO, later]: parallel work *inside* a tick (path searches, AI evaluation, territory and
+**Parallel work inside a tick** [TODO, later]: *inside* a tick (path searches, AI evaluation, territory and
 visibility maps computed against a read-only view, applied in a fixed order; deadline jobs started at tick N and
 applied at N + k). Not designed yet; it may not draw random numbers or combine floats out of order.
 
@@ -354,7 +353,7 @@ this once: the action panel turns the path-cost cache off around one availabilit
 streets-transport §2.1); the remake makes it structural.
 
 **Stale caches stay stale**: several original queries read per-player caches recounted every 22 ticks
-(`pl_getGoodAmount`, building and construction counts; LR notes). Views that compatibility mode needs to match
+(`pl_getGoodAmount`, building and construction counts; LR notes). Views that the simulation's behaviour depends on
 (script bindings, AI) read the same caches; presentation panels may read the live values.
 
 ### 6.2 Motion samples [draft]
@@ -463,8 +462,7 @@ views [known, sources as cited]: the deposit display position (`Deposit::ctor_At
 - **Measured, float32 construction** (VB §8): with transport, a pause after 120 strokes gives 4 requests on continue
   (`remainingB` = 0.5000005); 121 strokes per unit; completion on the drop below 0 (main total 4: stroke 480, the
   117th of the 4th unit).
-- **Statistics** are in the remake's state hash only; the original's checksum has no statistics section
-  (`ComputeChecksum` S 00784080).
+- **Statistics** are in the remake's state hash only; the original's checksum has no statistics section (`ComputeChecksum` S 00784080).
 - **Open**: the AI hooks; save and load (the checksum is written in `StoreForChecksum` order, without section
   tags); `ConstructionChanged` is raised per stroke. The military, the barracks, the sacrifices, the upgrades, the
   gatherer and specialist jobs, the navy and the catapult followed (§6.9 to §6.15).
@@ -477,9 +475,9 @@ views [known, sources as cited]: the deposit display position (`Deposit::ctor_At
   castle spawns its 10 stocked soldiers at 1410; the first strikes fall at 1686; `!attack failed` and
   `!attack averted` at 1785; the attacker dies at 1815, the fight is deleted at 1986 and the guard house is refilled
   at 2003.
-- **Kept from the original** in both modes: the paired-type comparison that is always false, attacks on own and
+- **Kept from the original**: the paired-type comparison that is always false, attacks on own and
   allied buildings, the double kill credit of an overkill (MI).
-- **Crash guards in both modes**, where the original reads unchecked: an allocation index of −1; an empty attacker
+- **Crash guards**, where the original reads unchecked: an allocation index of −1; an empty attacker
   list or no path in the gathering and origin steps; an undefined level in `ConquerBuilding`. Kill credit goes only to
   valid slots.
 - **Removal reasons**: a captured building leaves with `Transferred`, one destroyed by a catapult with `Destroyed`.
@@ -489,8 +487,7 @@ views [known, sources as cited]: the deposit display position (`Deposit::ctor_At
   `Military_CountAttackersByKind` S 00575fd0 (with `GetAttackAvailability` S 005759f0; military §3.5) feed the attack
   slider's labels; the remake's callers all use the transient cache, and the persistent one the computer player's
   caller passes (S 0059e930) is forwarded once the AI's attack half is built ([TODO] S 005a0dd0); the engine view `IFightListView`
-  answers `FightList::IsPlayerInvolved` S 00573ad0 for the battle music. Compatibility mode needs the original's x87
-  rounding of the attack count in the slider and in both dispatches, `(int)(float)((float)(n·f) + 0.5f)`, not a
+  answers `FightList::IsPlayerInvolved` S 00573ad0 for the battle music. The attack count keeps the original's x87 rounding in the slider and in both dispatches, `(int)(float)((float)(n·f) + 0.5f)`, not a
   double-precision product ([military.md](../sim/military.md)): the two differ at some fractions.
 - **Views for the presentation** [implemented, sadk-remake 9fb619f, b4dbe0c]: `ISoldierView.Opponent` (a standing
   soldier faces it, `CharacterSoldier::Update` S 006c7f80 / `FaceEntity` S 006c7b10) and `IsPresentInBuilding`
@@ -534,14 +531,14 @@ views [known, sources as cited]: the deposit display position (`Deposit::ctor_At
   sadk-remake 5281ab9].
 - **The blessing of the fields** (QS): the original doubles only the good `corn` (the literal compare at S 00661c6f in
   `GetEntryWithModifiers` S 00661c50, `ApplyAmountDoubling` S 00663450 while flag 12 is above 0), so the Bavarian
-  `farmBav` gives 4 instead of 2 per harvest and the Egyptian `farmClay` (`egyptCorn`) stays at 1. core.game keeps
-  that; the decision is the game rule `production.productAmount` ([mods.md](mods.md) §14 item 7), which the refined
-  mod wraps to double every farm's grain. Measured on `MP_2P_fata_morgana`: Bavarian 2 → 4, Egyptian 1 → 1
-  (compatibility) or 2 (refined).
+  `farmBav` gives 4 instead of 2 per harvest and the Egyptian `farmClay` (`egyptCorn`) stays at 1. [original-bug] core.game
+  doubles every farm's grain; the decision is the game rule `production.productAmount` (`CoreGameProductAmount`,
+  [mods.md](mods.md) §14 item 7). Measured on `MP_2P_fata_morgana`: original Bavarian 2 → 4, Egyptian 1 → 1;
+  core.game Bavarian 2 → 4, Egyptian 1 → 2.
 - **Grouped goods**: sacrifice sites receive grouped goods only as entries of `InitFromTribe` S 005c1370 groups; a
   temple's product `sacrificeGood` collects every sacrifice cost, the olympic flame's `sacrificeGoodOlympicFlame`
-  lists six goods, so a flame never receives milk and never starts such a sacrifice, in the original as in
-  compatibility mode. The refined mod's `transport.groupMembership` rule admits the need.
+  lists six goods, so in the original a flame never receives milk and never starts such a sacrifice
+  [original-bug]. core.game's `transport.groupMembership` rule (`CoreGameGroupMembership`) admits the need.
 - **Open**: the heal for stocked soldiers; border contact; the navy and script effects.
 
 ### 6.12 Upgrades as built [implemented, sadk-remake 8225872]
@@ -604,7 +601,7 @@ views [known, sources as cited]: the deposit display position (`Deposit::ctor_At
   house is placed and completed at (46, 55) with the harbours linked, a street and a sea street; garrison 6031. A
   sea-attack mission passes its states 0 to 7 at +1, +2, +69, +71, +72, +480, +502 and +503 ticks after the
   linking.
-- **Crash guards** (both modes), where the original reads unchecked or never ends: `ChooseStartHarbor` null → no
+- **Crash guards**, where the original reads unchecked or never ends: `ChooseStartHarbor` null → no
   move, the state advances; `FindBuildingPosition` with a range ≤ 0 → no position; `TransferShipsOfPlayer` with
   `from == to` does nothing (the original's loop never ends, navy §3.2); mission state 0 without an own route end
   → state 1; state 3 without a fight or a defender end → 7; `SendSoldiersBySea` without a landing harbour sends
@@ -814,8 +811,8 @@ original does not survive (§11 item 4).
   list it was loaded with; the load restores the local list through `MessagesLoaded` (§5.1). The records are the
   original's (`Message::Store` S 005c0300: `Message` v2, the time left as a float, cell, text, second text, type,
   read flag, unique id, argument); they enter neither the state hash nor the checksum.
-- While the session hangs: faithful mode drops commands as the original does (GC §3.1), refined mode refuses them
-  with a visible reason.
+- While the session hangs, a command of the local player is dropped, as in the original (GC §3.1); the submit returns
+  the hang as its reason (`SubmitResult.Dropped`).
 - **The typed cheats and the chat.** The remake sends `WhatCanEyeSee` and `ItsLikeAJackpot` as commands of the local player
   (`core.game.cheat.explore`, `core.game.cheat.jackpot`, refused in a network match) and `WhatTheHell` as the speed command
   `core.game.speed` (20), so the command log and a replay hold them; chat lines travel through `Sadk.Session.IChatTransport`,
@@ -828,11 +825,11 @@ original does not survive (§11 item 4).
 | `SimRandom` (Park-Miller) | simulation, `internal` | 0x5432ACE0 at every new game; saved | every simulation draw in the original's order (LC §3.3); `logic.getRandom` |
 | chest generator | simulation | from the session's game seed | chest contents (LC §2.7) |
 | `ScriptRandom` | simulation | from the game seed | `math.random` in scripts that change simulation state ([lua.md](lua.md) §2.6); never used by shipped scripts |
-| presentation streams (Park-Miller), one per purpose | presentation | faithful: process-wide, seeded as in the original (0x5432ACE0, 0x400, 0x53a0, 0x7D6, 0x7C0), advanced in creation order; refined: `hash(mapId, entityId, stream)` | map-object yaw and scale, settler palettes, fallback fire points, animal idle choice, idle variations, particles, resource hints, projectile visuals, initial facing |
+| presentation streams (Park-Miller), one per purpose | presentation | faithful look: process-wide, seeded as in the original (0x5432ACE0, 0x400, 0x53a0, 0x7D6, 0x7C0), advanced in creation order; better look: `hash(mapId, entityId, stream)` | map-object yaw and scale, settler palettes, fallback fire points, animal idle choice, idle variations, particles, resource hints, projectile visuals, initial facing |
 | UI and audio randomness | presentation | any | sound variants, playlists, UI pulses (the original shares C `rand()` between audio, UI and Lua `math.random`) |
 
-Faithful mode reproduces the original's first map after a start exactly (yaws and palettes depend on creation order
-since program start); refined mode gives every peer, every load and every session the same picture. A switch
+The faithful look reproduces the original's first map after a start exactly (yaws and palettes depend on creation order
+since program start); the better look gives every peer, every load and every session the same picture. A switch
 ([binding] rendering §2.3).
 
 ## 9. Saves [draft]
@@ -840,7 +837,7 @@ since program start); refined mode gives every peer, every load and every sessio
 - The save holds simulation state only; the presentation rebuilds from the load events (§5.2). An optional
   presentation section (camera, selection, open panels, message timers) is skipped by the simulation.
 - Saves and the autosave run at a tick boundary, never mid-tick.
-- Compatibility saves (the original's format) carry the original's presentation-flavoured fields (messages with
+- Saves in the original's format carry the original's presentation-flavoured fields (messages with
   remaining time, the victory quest's text for the local player) through the save adapter (§7).
 
 ### 9.1 Save and load as built [implemented, sadk-remake 8d0b24a]
@@ -910,10 +907,8 @@ These matter more in the remake than in the original, because Harmony patches ca
 
 ## 11. Open points
 
-1. Cinematics and map scripts in network matches: refused in compatibility mode (the original never reaches them on
-   shipped maps, and a fresh original process has no `logic` table in a network match); in refined mode the
-   cinematic ends when every peer has sent `CinematicFinished`, or for everyone when the first does. **Decision for
-   the maintainer.**
+1. Cinematics and map scripts in network matches (remakes only) run on every peer; the cinematic ends when every
+   peer has sent `CinematicFinished`, or for everyone when the first does. **Decision for the maintainer.**
 2. Whether the scene handlers not yet re-read call a logic mutator (RE §10 Q18); the event table assumes not.
 3. Settled 2026-10-16 (Ghidra): the military defaults are one source, `NPlayer::Military::ResetDefaults` S 005c0930
    calling `MilitaryConfig::GetDefaultDistanceAllocationFactor` S 00553f40 per tier (0.1 / 0.3 / 1.0; +0x14 and +0x18
@@ -924,16 +919,14 @@ These matter more in the remake than in the original, because Harmony patches ca
    to do in `SimHost`.
 4. Decisions the remake took while the maintainer was away, to confirm, per subsystem:
    - **General**: exactness against the original (ids, grids, order) wherever it does not need the AI; the building
-     command validated at execution only in the refined look (the original does not check lock, tribe or construction
-     time there); no chests offline (as the original); map scripts deferred to campaign maps (the 20 shipped
+     command validated at execution ([original-bug]: the original does not check lock, tribe or construction time there); no chests offline (as the original); map scripts deferred to campaign maps (the 20 shipped
      free-game maps have none); user maps whose stored ids collide with the counter behave as the original (a
      duplicate within a class replaces the earlier object) with a warning; no start-position shuffle.
    - **The match from a map**: the per-net-tick checksum keeps the original's coverage (map, resources, doodads and
      spawns stay out) and the whole state goes into a separate state hash. **The transmitted checksum is pluggable**
-     [decided by the maintainer 2026-11-20]: core.game contributes the original's nine records in the order of
+     [decided by the maintainer 2026-11-20]: core.game contributes nine records in the order of
      `ComputeChecksum` S 00784080 (each system's record in its checksum form, sadk-remake 4b2d0a3), and every simulation
-     mod registers its own state as a contributor after them; without a simulation mod the checksum equals the
-     original's byte for byte [implemented, sadk-remake 879c444: the random generator, the nine systems, the id counter,
+     mod registers its own state as a contributor after them; the order of the original's parts is the remake's own canonical form, and the checksum no longer has to equal the original's since the remake does not play with the original client (2026-12-10) [implemented, sadk-remake 879c444: the random generator, the nine systems, the id counter,
      then the mods' parts]. The remake's own head (tick, session speed, net tick length) and core.game's own bookkeeping
      (the street planners) are in the state hash only; core.game's parts that exist only with a mod or a cheat (mods'
      components and step jobs, the god flags) write nothing without them; a unit type the registry lacks leaves the
@@ -944,7 +937,8 @@ These matter more in the remake than in the original, because Harmony patches ca
      `IsGroundLevel` neighbour outside the vertex grid) the remake returns false or skips; with no batch open the
      construction flags are recomputed over the area's bounding rectangle instead of the original's spiral (same
      result); computer slots draw their AI ids through the computer player (§6.17), so the ids follow the
-     original's in free games with computer slots; the refined-mode check of 0x20002 waits for a mode switch.
+     original's in free games with computer slots; 0x20002 is checked at execution (`village.placeBuilding`, `CoreGamePlaceBuilding`: the sender's tribe, the lock, a
+     construction time; `[original-bug]` S 00781980).
    - **The settler core** (§6.4): the motion sample's `Street` is the street the settler serves, not the street of
      the leg it walks; the route spline does not read it: the presentation takes the leg's street from the map's
      object layer 2 at the step's cell or its target cell, as `CharacterMovement::SetPath` S 006c5160 does
@@ -1003,12 +997,12 @@ These matter more in the remake than in the original, because Harmony patches ca
      decides only a tie between a buoy and a building on one ray); `Math_FastSqrt` is not used in the ship pick
      (only which of two ships is nearer can differ).
    - **Goods** ([renderer.md](renderer.md) §14): the spill quirk and the `MergeStacks` transform are reproduced, with
-     the refined switch `ItemPile.PlaceMergedItems` (off); carried goods keep their own size (the character scale 1.2
+     the switch `ItemPile.PlaceMergedItems` (off); carried goods keep their own size (the character scale 1.2
      is in the skeleton and taken out of the attachment rotation); the holder rule runs once per frame (the original's
      per tick); a new held-good key changes the animation at once (the original's a tick later); no notifier per item;
      items cast shadows; `IPackageCargoView` is declared but not implemented.
-   - **Military** (§6.9): crash guards in both modes (an allocation index of −1, an empty attacker list or no path in
-     the gathering and origin steps, an undefined level in `ConquerBuilding`); the faithful quirks kept (the
+   - **Military** (§6.9): crash guards (an allocation index of −1, an empty attacker list or no path in
+     the gathering and origin steps, an undefined level in `ConquerBuilding`); the original's quirks kept (the
      always-false paired-type comparison, attacks on own and allied buildings, the overkill's double kill credit); kill
      credit only for valid slots; the removal reasons `Transferred` (capture) and `Destroyed` (catapult); the
      catapult's fire stamp is the start clock plus one f32 tick interval per tick (the first tick [inferred],
@@ -1045,8 +1039,7 @@ These matter more in the remake than in the original, because Harmony patches ca
      at the water plane and add the original's +π/2 to the heading (AM §3.17).
    - **Fog of war** ([renderer.md](renderer.md) §4.5): no left-over-texel quirk; no separate black `Unexplored`
      pass; the overlay clamped in every shader (the original wraps it, except in `water_shader.fx`); a border post is
-     kept or hidden whole; flags follow the block rule; hiding a building's node hides its decal and flag; no refined
-     variant. Characters and their carried goods use the settler's logic cell, as the original (`MotionSample.Cell`,
+     kept or hidden whole; flags follow the block rule; hiding a building's node hides its decal and flag. Characters and their carried goods use the settler's logic cell, as the original (`MotionSample.Cell`,
      S 006c57b0, S 006919b0).
    - **HUD frame, minimap and messages** ([renderer.md](renderer.md) §15.5): a message's remaining time falls by
      the tick's simulated time (the original subtracts the frame time once per logic tick, so its lifetime
