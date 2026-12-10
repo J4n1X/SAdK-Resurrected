@@ -103,10 +103,10 @@ was found that a remake offering it runs only the base game [inferred from searc
 
 | id | mechanism | size |
 |---|---|---|
-| P7 | **Patch targets per mod**, each classified as marked / unmarked / non-public (one engine helper `ModApiSurface.IsMarked`, shared with P4 and P6) and as simulation / presentation; taken again when a match's world is made, so later patches are caught. Shown in `validate-mods` (`harmony <mod>: prefix Core.Game.….Finish [internal, simulation]`), on the mods screen (a badge and the list per mod) and in the log | S |
-| P8 | **Patches in the match identity.** A `Patches` part (target, owner, kind) for patches on simulation code, written only when present, so a set without patches writes today's bytes; it enters the join hash, the save and log compare and the world checksum. A mod with such a patch counts as a simulation mod even without a simulation assembly. The match set gains each mod's content hash | M |
-| P9 | **Crossplay gate.** `MatchIdentity.IsBaseGame` (no simulation mod but core.game, no rule layer, no named implementation, no patch, the base registry checksum); crossplay and the original's build checksum are offered only when it holds | S |
-| P10 | **A simulation failure names its patchers**: the mods whose patched methods are on the exception's stack, and every simulation patch of the set, in the log and the match's error screen | S |
+| P7 | **Patch targets per mod**, each classified as marked / unmarked / non-public (one engine helper `ModApiSurface.IsMarked`, shared with P4 and P6) and as simulation / presentation; taken again when a match's world is made, so later patches are caught. Shown in `validate-mods` (`harmony <mod>: prefix Core.Game.….Finish [internal, simulation]`), on the mods screen (a badge and the list per mod) and in the log [implemented, sadk-remake 3a3d690: `ModApiSurface`, `ModPatches.Survey` (owner = the mod whose code or load context holds the patch method), `ModPatchReport`, the mods screen's badge and list, `validate-mods` and the log; a simulation patch made after the load is logged with a warning] | S |
+| P8 | **Patches in the match identity.** A `Patches` part (target, owner, kind) for patches on simulation code, written only when present, so a set without patches writes today's bytes; it enters the join hash, the save and log compare and the world checksum. A mod with such a patch counts as a simulation mod even without a simulation assembly. The match set gains each mod's content hash [implemented, 3a3d690: form 4 of the identity, written only with `Patches` or `ContentHashes`, so the base game alone writes form 3; the content hashes are their own part (id, hash) for the match set's mods that are not built in, a mod that patches simulation code hashed with its client code; the world takes the patches when it is made, their fingerprint enters the checksum only when there are any; a client-only mod with a simulation patch is in the match set and `ExtendedBy`] | M |
+| P9 | **Crossplay gate.** `MatchIdentity.IsBaseGame` (no simulation mod but core.game, no rule layer, no named implementation, no patch, the base registry checksum); crossplay and the original's build checksum are offered only when it holds [dropped 2026-12-10: the remake does not play with the original client] | S |
+| P10 | **A simulation failure names its patchers**: the mods whose patched methods are on the exception's stack, and every simulation patch of the set, in the log and the match's error screen [implemented, 3a3d690: `PatchBlame` over HarmonyX's stack frames, in the log, the match's report box and the headless runner; `ModContext.PatchersOf`] | S |
 | P11 | **`audit --mods=<folder>`** over third-party mods (Roslyn for source mods, Cecil for built ones): rules `harmony-target` (the target of a `[HarmonyPatch]` or `Harmony.Patch` over `AccessTools`) and `reflection-access` (`AccessTools`/`Traverse`/`GetProperty` without a patch, such as the promotion mod's setters), grouped by target and ranked by how many mods use it, each with the surface kind §2 suggests. This is the demand list for the next surfaces, read from folders the maintainer collects. It waits until there are more community mods than the maintainer reads by hand; until then P7's report names every target of the mods loaded | M |
 
 ### 3.3 Settings and slots
@@ -137,7 +137,7 @@ was found that a remake offering it runs only the base game [inferred from searc
 | data field with an exe default | the exe value | registry checksum unchanged while empty | registry checksum when a mod sets it |
 | mod state (`[Saved]`) | none | `[Saved]` reflection | checksummed after the original's records |
 | per-slot value, slot setting | empty | setup bytes unchanged while empty | host to joiners; no crossplay when set |
-| Harmony patch | — | — | today none; with P8 the `Patches` part |
+| Harmony patch | — | — | the identity's `Patches` part (form 4) and the patches' fingerprint in the checksum (P8) |
 
 Building a candidate list or a query field must draw no number and take no id (the world's thread and random fences).
 
@@ -426,7 +426,7 @@ idea mods lands with one of them, built as its test mod, or waits.
 | 1. The promotion and the rule foundation | M1 (`military.promotionOrder`), M2, M3 with `HighestFirstMod`, so the community mod drops Harmony; P2 (layer classes), P5 + P3 (versions, record policy) | about 3 days |
 | 1, beside it | P17 (match-scope pieces and systems), the mechanism navalcombatfix and refined's piece-based fixes need | about 2 days |
 | 2. navalcombatfix | N1–N6 and M13's `military.attackReach`, refined's "ready" fix (decision 14) [implemented, sadk-remake a9cdf40, 99c5439, 3d6a419]; then navalcombatfix itself (`src/Mods/NavalCombatFix`) [implemented, 0bbebb9] | about 2 weeks |
-| 3. Lockstep with mods | P7, P8, P9, P10 (patch report, patches in the identity, crossplay gate, failure text) | about 4 days |
+| 3. Lockstep with mods | P7, P8, P10 (patch report, patches and content hashes in the identity, failure text) [implemented, sadk-remake 3a3d690]; P9 dropped with crossplay (2026-12-10) | about 4 days |
 | 4. Port-time obligation | P12, P13, P14, P6, so a choice found later opens in days | about 4 days |
 | before 1.0 | P4 (API baseline) | about 2 days |
 | when a mod asks | the events and marks M6, M9, M16, E9, E11, A2; the economy (E1–E12); the AI and match (A1–A15 with P18); M4, M5, M7, M8, M10–M12, M13's other two rules, M14, M15; N7–N11; P1, P11. Each lands with the mod that asks, or an idea mod built as its test mod | — |
@@ -447,7 +447,7 @@ P9 needs P7's list of simulation patches, not P8; N1 shares `AttackDispatch` wit
    time (animal limits, the military constants in one section per config def, grouped like the spec's chapters); a rule
    where a mod needs a run-time value (the depot dispatch under an upgrade or a district).
 4. **The version line**: 0.x, with one version for the engine and the built-in mods. 1.0 comes when milestone 4 is done
-   and lockstep with mods (P8) is proven between two remakes; crossplay stays the base game's (P9).
+   and lockstep with mods (P8) is proven between two remakes.
 5. **A shipped rule grows** by a new member only when it answers the same question more fully (a `Pick` beside
    `FirstLevel`); otherwise a new rule.
 6. **A client-only mod that patches simulation code** counts as a simulation mod and is marked on the mods screen; it is
@@ -460,7 +460,7 @@ P9 needs P7's list of simulation patches, not P8; N1 shares `AttackDispatch` wit
 10. **AI choices that need the world**: pure numeric decisions as rules (A8); decisions that look at the match as
     profile-selected pieces (A4–A7). The profile chooses the stack by name; global wrappers wrap the base name only. A need
     across every profile goes through the global rules (A8) and the relations (A1).
-11. **Per-slot values** are for remake peers only; a match with a set value is not offered for crossplay (P9).
+11. **Per-slot values** are written only when set, so a set-up without them keeps today's bytes.
 12. **Spectators** come with milestone 4 (a slot kind and a presentation without a local player).
 13. **The retreat by ship from neutral harbours is navalcombatfix's**, with all four values of `validRetreatHarbors`: its
     pickups need missions without a fight and pickup timeouts (N2), which a refined copy would duplicate. Refined changes

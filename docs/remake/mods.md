@@ -568,8 +568,10 @@ A mod in a match is `(id, version, content hash)`. The content hash covers the s
 manifest, `data/`, `defs/`, `scripts/`, the simulation assemblies and the libraries in `bin/` (not a declared client
 assembly), the sources of the simulation parts (§7.5), and the values of the mod's `startup` settings. Client
 assemblies and sources and assets are not covered: client-only differences are allowed. The files' part is
-`ModSource.ContentHash` in sadk-remake [implemented 2026-10-27]; the match set (`ModSet.MatchSet`) still names id and
-version only, and the hash and the setting values join it with the multiplayer work [TODO].
+`ModSource.ContentHash` in sadk-remake [implemented 2026-10-27]. The match identity records the hashes of the match
+set's mods that are not built in as its own part (`MatchIdentity.ContentHashes`, form 4), and a mod that patches
+simulation code is hashed with its client code (its patches may sit there); the startup settings' values are the
+identity's `StartupSettings` part [implemented, sadk-remake 3a3d690, mod-surface.md P8].
 
 The **match set** is the list of simulation mods in load order with their identities; its hash is exchanged when
 a peer joins, together with the registry checksum (§6.5) and the engine version.
@@ -1381,8 +1383,6 @@ definition, an implementation registered by name, the base game's code moved as 
   5778b7d]: `NextHopContext.Purpose` (a route or a probe), `IFlagAdmission.CanDrop`, the rule `transport.flagOverflow`
   (an overflow place beyond the six stacks, 0 in the original), the carrier's retry and swap at a refused flag as
   `StreetCarrier` virtuals (step 0x14 of S 0077a2f0); the test mod `AntiStallMod` uses them.
-- **Multiplayer identity of mods**: the match set's content hash and startup values in `MatchIdentity` (with the
-  lockstep work, milestone 4).
 - **The accessibility pass** (the maintainer, 2026-10-28: "a wide, sweeping change to the codebase once more to make
   things far more accessible"). Its goal is the reason the base game is a built-in mod: the engine's surface so open
   that any mod can change any other thing. Its measure: **core.game uses only what any mod can use.** Wherever the base
