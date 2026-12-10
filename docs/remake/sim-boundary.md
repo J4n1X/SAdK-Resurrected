@@ -109,7 +109,8 @@ public sealed class TickRecord             // immutable once published
 {
     public int Tick { get; }
     public ReadOnlyMemory<SimEvent> Events { get; }   // emission order (§5)
-    public MotionFrame Motion { get; }                // samples at the end of the tick (§6.2)
+    public MotionFrame Motion { get; }                // samples at the end of the tick (§6.2); the host reuses
+                                                      // their arrays: read in the frame that receives the record
     public uint? Checksum { get; }                    // on net tick boundaries
 }
 ```

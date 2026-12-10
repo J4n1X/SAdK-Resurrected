@@ -236,7 +236,6 @@ only the base game's code reads is a setting of its built-in mod (`core.game.*`)
 | smart cursor, pause band | `core.game` | only core.game's action panel, message boxes and pause panel read them |
 | autosave interval | `core.game` | core.game's match saving |
 | the six lobby options | `core.game` | the original's 3D lobby belongs to this game; stored only |
-| `core.game.longWaterStreets`, `core.game.waterStreetLength` | `core.game`, match scope | the street planner's rule |
 
 **The options panel** is `core.game.options` (`engine.options` is routed to it): the original's `menuoptions.xml`
 frame with `menuIngameSettings.xml`'s tab control, its tabs and groups from the registry above
@@ -635,10 +634,10 @@ not play with the original client. The nine fixes are core.game's own rules:
 | a sea attack counts a ship only if it can carry the fight | the `SeaLink` base |
 
 The names `OriginalStreetSplit`, `OriginalStreetUpgrade`, `OriginalPlaceBuilding`, `OriginalPatternFlush` and
-`OriginalSoldierUpgrade` stay one release as obsolete aliases (diagnostic SADK0002). The two options of taste are core.game match settings, off by
-default (on core.game's GAME tab, §6.2; chosen for each new match and fixed for it): `core.game.longWaterStreets`
-(water streets of any depth) and `core.game.waterStreetLength` (the length, 12, range 2 to 40). A profile that names
-the retired mod `refined` loads with a warning. Presentation options are not part of the simulation: they stay switches
+`OriginalSoldierUpgrade` stay one release as obsolete aliases (diagnostic SADK0002). Refined's one change of taste, water
+streets of any depth limited by their length, is not part of the game (the maintainer, 2026-12-10); a mod can layer it
+over `net.waterStreet`. A change of taste core.game takes up becomes a core.game match setting, off by default. A profile
+that names the retired mod `refined` loads with a warning. Presentation options are not part of the simulation: they stay switches
 ([binding] rendering §2.3), and the faithful look stays a renderer preset.
 
 Simulation mods turn a match into a modded match (§9.1).
@@ -1458,7 +1457,7 @@ definition, an implementation registered by name, the base game's code moved as 
   - transport and streets: `transport.returnDepot` (`ReturnDepotChooser`, virtual `Accepts`; S 00557ef0), `SendOut`
     (`depot.SendOut(good)`), the good flags (`depot.PullsIn`), the overflow and carrier seams above, the rules
     `net.streetUpgrade` (S 00668e10), `movement.stepSpeed` (S 00773a40, S 00773ec0) and `net.waterStreet` (S 0052e550,
-    the length asked by the street planner, S 00663bf0); core.game's water streets by length (any depth, a length setting: `core.game.longWaterStreets`, `core.game.waterStreetLength`).
+    the length asked by the street planner, S 00663bf0).
     Test mods `WarehouseBanMod` (2), `ScotsRoadsMod` (6), `AntiStallMod` (8); 9 in core.game;
   - military: the garrison policy `IGarrisonPolicy` named by `MilitarySection.Garrison` (capacity, wanted size, orders,
     surplus, fits and exchange, promotion, conquest, the computer players' threat), `military.groupSuperiority`,
