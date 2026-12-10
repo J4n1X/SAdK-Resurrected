@@ -20,9 +20,9 @@ locations and tooling 2026-10-15. Update the section a result belongs to; this i
   `d4832bc5103c14f5445471af29b8d778`). Ghidra's `/SADK.exe` is a different, SecuROM dump-base build with other
   addresses and layouts: do not map it. In the docs, `S 00xxxxxx` is an address in `sadk_noav.exe`, `T` one in
   `tincat3.dll`.
-- **The remake** (Godot 4.7.2, simulation in C#): binding decisions in `docs/remake-architecture.md` and
-  `docs/remake-rendering.md`, the draft design set in `docs/remake/` (2026-10-15, to be confirmed), the behaviour
-  specifications in `docs/sim/`. Its code is a separate repository, `sadk-remake`.
+- **The remake** (Godot 4.7.2, simulation in C#): its code and its design are the repository `sadk-remake`
+  (`docs/remake-architecture.md`, `docs/remake-rendering.md`, `docs/remake/`, moved there on 2026-12-10); the behaviour
+  specifications it ports are here in `docs/sim/`.
 
 ## What is established
 

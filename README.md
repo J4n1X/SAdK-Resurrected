@@ -151,8 +151,8 @@ against fake sockets. Live behaviour is only ever proven against a real client.
 - `docs/types.md` (structs and classes), `docs/subsystems.md`, `docs/village-and-character-protocol.md`,
   `lobby/docs/bridge-protocol.md`, `docs/map-format.md`; the full index is `docs/README.md`.
 - **`docs/sim/`** — one specification per subsystem of the client (simulation, data, engine, UI, network),
-  written so a remake can be built without the binary; the remake's design is in
-  `docs/remake-architecture.md`, `docs/remake-rendering.md` and `docs/remake/`.
+  written so a remake can be built without the binary; the remake's design is in the remake's repository,
+  [sadk-remake](https://github.com/S2-modders/sadk-remake) (`docs/remake/`).
 - **`HARNESS.md`** — the rules the work follows: reverse engineering through the Ghidra MCP, live
   debugging through the Frida MCP (`tools/frida_mcp/`), no faked results, honest status.
 

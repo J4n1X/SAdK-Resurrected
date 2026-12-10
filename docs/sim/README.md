@@ -8,7 +8,7 @@ reads the player's own install and ships no original data. The remake's simulati
 a library that runs without Godot; mods are loaded as assemblies and can patch any of its methods (Harmony), so core
 systems such as pathfinding stay moddable. Presentation, UI and tools use Godot. The layout of that code (the base
 game as a mod, type registry, components, commands, determinism rules) is fixed in
-[`../remake-architecture.md`](../remake-architecture.md).
+[sadk-remake `docs/remake-architecture.md`](https://github.com/S2-modders/sadk-remake/blob/master/docs/remake-architecture.md).
 
 ## How to read them
 

@@ -62,7 +62,7 @@ python3 tools/kex.py check <dir>                         parse every KEX, report
 - Text on screen is named by `!KEY` tokens in layouts and scripts (e.g. `!ENTER_VILLAGE_BUTTON`); the language
   tables map keys to text (formats-inventory.md §3.9). To find where a visible text is used, look the text up in
   the tables, then search the data for its key.
-- Conversion into open formats for the remake: [remake/assets.md](remake/assets.md).
+- Conversion into open formats for the remake: [sadk-remake `docs/remake/assets.md`](https://github.com/S2-modders/sadk-remake/blob/master/docs/remake/assets.md).
 
 ## 4. Changing
 

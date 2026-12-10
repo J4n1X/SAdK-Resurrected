@@ -49,8 +49,8 @@ The host bridge's protocol is in the lobby submodule: `lobby/docs/bridge-protoco
 | File | Contents |
 |------|----------|
 | `sim/` | One specification per subsystem, written so the remake can be built without the binary (behaviour, rules, constants, update order, formats, determinism). Start with `sim/README.md`, which also gives the reliability figures. |
-| `remake-architecture.md`, `remake-rendering.md` | The remake's binding decisions (maintainer, 2026-10-14): code layout, the base game as a mod, registry, components, commands, determinism; the renderer. |
-| `remake/` | The draft design set (2026-10-15, to be confirmed): Godot capabilities, the simulation/presentation boundary, renderer, assets, mods, Lua. Start with `remake/README.md`. |
+| `remake-architecture.md`, `remake-rendering.md` (in [sadk-remake](https://github.com/S2-modders/sadk-remake/tree/master/docs)) | The remake's binding decisions (maintainer, 2026-10-14): code layout, the base game as a mod, registry, components, commands, determinism; the renderer. |
+| `remake/` (in [sadk-remake](https://github.com/S2-modders/sadk-remake/tree/master/docs/remake)) | The design set (2026-10-15, to be confirmed): Godot capabilities, the simulation/presentation boundary, renderer, assets, mods, Lua. Start with `remake/README.md`. |
 
 ## Working on the live game and the map
 

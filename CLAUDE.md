@@ -28,8 +28,8 @@ the mods) demonstrates that understanding; it is not the point.
 3. ✅ The lobby revival is played on (2026-10-12): accounts, village, minigames, mail, matches with rewards and
    wagers, the host bridge, map and mod sharing. Its open points are in `MEMORY.md`.
 4. ◀ **current** — Groundwork for the remake: close the remaining `[TODO]` / `[inferred]` gaps, specify every
-   subsystem (`docs/sim/`), design the remake (`docs/remake-architecture.md`, `docs/remake-rendering.md`,
-   `docs/remake/`).
+   subsystem (`docs/sim/`). The remake's design lives with its code in sadk-remake (`docs/remake/`,
+   `docs/remake-architecture.md`, `docs/remake-rendering.md`).
 
 ---
 
