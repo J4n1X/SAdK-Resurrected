@@ -484,7 +484,7 @@ content, code.
 The `.s2m` stays the format of original maps, read bit-exactly. Maps made with the remake's
 editor need room for layers that mods add, so the remake's own format is a list of named, versioned sections, each
 owned by a system (engine grid layers, `core.game` sections, a mod's sections). A section of a mod that is not present is
-kept unread and written back unchanged. Designing it belongs with the map editor.
+kept unread and written back unchanged. Designing it belongs with the map editor ([map-editor.md](map-editor.md) §6).
 
 ## 8. What is loaded when [draft]
 
