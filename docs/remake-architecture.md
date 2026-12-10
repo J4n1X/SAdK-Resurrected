@@ -165,8 +165,8 @@ registry.Building("brauhaus").Get<ProductionDef>().Output["yeast"] = 1;
 - **Mods are precompiled assemblies (DLLs)**, built against the engine assembly and loaded at start-up through
   `AssemblyLoadContext`. This needs the JIT runtime, not NativeAOT; Harmony needs it as well.
 - **Source mods** [implemented 2026-10-27, [remake/mods.md](remake/mods.md) §7.5]: `.cs` files compiled with Roslyn
-  (`Microsoft.CodeAnalysis.CSharp` 4.12) when the mod loads and cached as a DLL keyed by a hash of the sources and
-  references, so modders can work without a .NET setup. The compiler costs about 9.5 MB in the export.
+  (`Microsoft.CodeAnalysis.CSharp` 5.9, C# 14) when the mod loads and cached as a DLL keyed by a hash of the sources and
+  references, so modders can work without a .NET setup. The compiler costs about 10.2 MB in the export.
 - **Mods may define Godot node types** (maintainer, 2026-10-15; [mods.md](remake/mods.md) §7.1): Godot's source
   generators run on a mod's client code (in its project as a "tools project", or when a source mod's client part is
   compiled), so the bridges exist; the type becomes a script without a path that unloads with its last object. Moddable

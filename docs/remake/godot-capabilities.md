@@ -18,7 +18,7 @@ its name suggests.
 | Fact | Value | Evidence |
 |---|---|---|
 | Engine | **Godot 4.7.2 stable**, .NET build (`Engine.GetVersionInfo()["string"]` = `4.7.2-stable (official)`) | the maintainer's decision 2026-10-15 |
-| C# SDK | `Godot.NET.Sdk/4.7.2`; the packages `GodotSharp` and `Godot.SourceGenerators` 4.7.2 from nuget.org (the editor download carries the same in `GodotSharp/Tools/nupkgs`); projects target `net8.0` with `RollForward=Major` and `EnableDynamicLoading` | the project files |
+| C# SDK | `Godot.NET.Sdk/4.7.2`; the packages `GodotSharp` and `Godot.SourceGenerators` 4.7.2 from nuget.org (the editor download carries the same in `GodotSharp/Tools/nupkgs`); projects target `net10.0` (one property, `SadkTargetFramework`; the Godot projects name it as a value, because the editor rewrites a framework it cannot read to its minimum `net8.0`) with `RollForward=Major` and `EnableDynamicLoading` | the project files |
 | C# API assembly | `GodotSharp.dll`; namespace `Godot` | API reference |
 
 Godot's documentation for 4.7 is the reference for engine behaviour.

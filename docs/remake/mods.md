@@ -483,9 +483,9 @@ points, unloading with Harmony unpatching and the leak check (§9.3) are the sam
   `obj/` folder (an editor's build output). The parts of a side load after its assemblies and may use them;
   simulation code loads before client code, so a client part may use the mod's simulation parts. Simulation sources
   make the mod a simulation mod (§2).
-- **The compiler** (`Sadk.Engine.Mods.SourceCompiler`): Microsoft.CodeAnalysis.CSharp 4.12.0, the newest line that ships
-  a net8.0 build, about 9.5 MB in the export's `data_` folder. A part compiles as the SDK's `Mod.props` builds a
-  project: net8.0 and C# 12, nullable on, the SDK's implicit usings and preprocessor symbols, release optimisation,
+- **The compiler** (`Sadk.Engine.Mods.SourceCompiler`): Microsoft.CodeAnalysis.CSharp 5.9.0, about 10.2 MB in the
+  export's `data_` folder. A part compiles as the SDK's `Mod.props` builds a project: net10.0 and C# 14, warning level
+  10, nullable on, the SDK's implicit usings and preprocessor symbols, release optimisation,
   `CS1701`/`CS1702` off, deterministic.
 - **References**: what a built mod's references resolve to when it loads (§7.1): the running runtime's assemblies;
   `Sadk.Engine`, `Sadk.Formats`, `Sadk.Lua`, `Sadk.Session`, the base game's `Sadk.Simulation` and HarmonyX; for a client
