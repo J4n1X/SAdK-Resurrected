@@ -218,7 +218,7 @@ Globals [known: data bytes]:
 | +0x14 | i32 | mode: 0 Perlin, 1 fault lines, 2 FBM, 3 multifractal | 0 |
 | +0x18 | 8 × 4 bytes | parameters | 0, 0, 8, then five times 1.0f |
 | +0x38 / +0x3c | f32 | noise scale in x / y | 1.0 / 1.0 |
-| +0x40 | i32 | fault amplitude; stored as the integer 1000 [known], read by the fault-line pass as a number [inferred: the decompile does not show whether the load converts from integer; the instruction at the multiply in S 006b1dd0 settles it] | 1000 |
+| +0x40 | i32 | amplitude: the Perlin height factor, the FBM and multifractal addend's factor and the fault step's scale; read with `FILD` [known] | 1000 |
 | +0x44 | u8/i32 | write into a float buffer instead of the map | 0 |
 | +0x48 / +0x4c | | buffer count / buffer | 0 / null |
 | +0x50 / +0x54 | f32 | minimum / maximum of the buffer run | |
@@ -500,7 +500,7 @@ After the loop the batch is closed and, if anything changed, `FlushDirtyRects()`
 | 3 | Fill with gras | `SetCellPattern(cell, pattern_meadow 0xBFE4E8E3, deferred)` for every cell; close a map-update batch; `FlushDirtyRects()` (S 00601120) |
 | 4 | Create Seaground | for every water cell (bit 0x4): pattern `pattern_seaground` 0xBABEB00B on the cell and on the eight positions reached by one step in directions 0..7 (the six neighbours plus (0, +2) and (0, -2)), deferred; close a map-update batch; `FlushDirtyRects()` (S 006021d0) |
 | 5 | Create Mountain | nothing (no case) |
-| 6 | Create Fish | for every water cell: consume its ground resource until empty, then `AddResourceAtCell(cell, fish 0x4012E5A3, rand() % 7 + 1)` (S 006020e0) |
+| 6 | Create Fish | for every water cell: consume its ground resource until empty, then `AddResourceAtCell(cell, fish 0x4012E5A3, rand() % 7 + 1)` (S 006020e0); a cell with an unlimited resource (amount 1000) never empties, since `ConsumeAnyResourceAtCell` S 00674e70 reports some left, so the tool loops for ever there [known] |
 | 7 | Validate Map | `MapModifier_RefreshPatternBitsAll` (§3.3); it checks nothing and reports nothing (S 006010d0) |
 
 Tools 3 and 4 call `MapUpdateBatch_End` without a matching `Begin` [known], which raises the batch counter by
@@ -717,11 +717,13 @@ cell = cell of the vertex; if the cell is in the map:
     h >= 15000          : pattern_snow 0x0FADE0FF
 ```
 
+The stones' table has a fourth entry, `doodad_stones_3` 0xA7CBBE6E, which `rand() % 3` never draws [known].
+
 Then, for every pixel again: if its cell is water (bit 0x4), paint `pattern_seaground` on the cell and its eight
 direction-0..7 positions (as tool 4); finally `FlushDirtyRects()` and release the texture. The bands are tested on the
 untruncated float `h`; band edges, pattern ids and percentages are read from the decompiled comparisons and
-literals [known]. [inferred] for the resource type of the `fish` and the two `water` calls: the decompile
-assigns the id to a register and passes a stack address (§10 question 8).
+literals [known]. The resource types are `fish` 0x4012E5A3 and ground water 0xA9676263 [known: disassembly at the three
+call sites, §10 question 8].
 
 *Pass 2, `Tool_ApplyLandMapImage`* S 00603d60 [known from the instructions]. Colours are compared as whole
 32-bit values. Both loops walk rows, then columns, set the game cursor's cell (`nGame::Cursor::SetCell` on
@@ -746,25 +748,50 @@ resource cell fills up to the cap of 7 and a white area adds one start position 
 
 **Noise terrain generator** `ai::terrain::TerrainGenerator` [known] S 006b24f0, S 00688540. `Run`: sink slot 0
 `(1)`; `w` = source width - 1, `h` = source height - 1; by mode: 0 `ApplyPerlin`, 1 `ApplyFaultLines`, 2
-`ApplyFBM`, 3 `ApplyMultiFractal`; sink slot 0 `(0)`. It is started by
+`ApplyFBM`, 3 `ApplyMultiFractal`; sink slot 0 `(0)`. Every mode loops `x < w`, `y < h`, so the last row and column of
+the vertex grid are never written [known]. The arithmetic is float32 (the FPU at 24-bit precision); `amp` is the
+integer at +0x40 (loaded with `FILD`) [known: disassembly]. It is started by
 `CMapRenderer::RunTerrainGenerator(mode, scaleX, scaleY, params8, faultAmplitude)`, a virtual of the map renderer
 (vftable S 007f9504 slot 1) with no caller in the image; a second virtual `RunTerrainGeneratorToBuffer`
 S 00688590 fills a float buffer instead. One layer:
 
-- Perlin S 006b1910: for every vertex (x, y) with x < w, y < h: value = `PerlinNoise.GetValue(x * scaleX / w,
-  y * scaleY / h)` with the 8 parameters; height = `trunc(value)` written through sink slot 2.
+- Perlin S 006b1910: for every vertex (x, y) with x < w, y < h: value = `PerlinNoise.GetValue(x * (scaleX / w),
+  y * (scaleY / h))` with the 8 parameters; height = `trunc((float)(amp * value) + 0.5)` written through sink slot 2
+  [known].
 - Fault lines S 006b1dd0: collect the border vertices of the w × h grid; `params[2]` times (default 8): pick two
-  different random border vertices with the generator's own RNG, build the vertical plane through them,
-  `d = rand01 * faultAmplitude`; every vertex gets `height + d` on one side of the plane and `height - d` on the
-  other.
+  different border vertices A, B with the generator's own RNG (`NextInRange` S 006ec3a0, Park–Miller); the plane through
+  their positions and a point one unit above their middle (`Plane::FromPoints(A, B, (A + B) / 2 + (0, 1, 0))`
+  S 006eb9c0 on the live vertex positions, `VertexToWorldPos` S 00687500); `d = NextUnitFloat (S 006ec410) * amp`;
+  every vertex with `Plane::DotCoord` (S 006eb4d0) ≥ 0 or unordered gets `trunc((height - d) + 0.5)`, every other
+  `trunc((height + d) + 0.5)` [known].
 - FBM S 006b1a90 and multifractal S 006b1c30: the same loop with `NBase::FBMNoise::GetValue` S 006b1760 /
   `NBase::MultiFractalNoise::GetValue` S 006b1800 on the same scaled coordinates; in map mode the result is
-  **added**: height = `trunc(current height (source slot 3) + faultAmplitude * value)` through sink slot 2
-  [known for the calls; inferred that the multiplied operand is the noise value, a stack slot in the decompile].
+  **added**: height = `trunc((float)(current height (source slot 3) + amp * value) + 0.5)` through sink slot 2 [known].
 - In buffer mode, modes 0, 2 and 3 store the value at `buffer[y * w + x]` and keep the
   running minimum and maximum at +0x50 / +0x54 instead of writing the map [known].
-- [TODO] not established: the three noise functions themselves and the meaning of the 8 noise parameters
-  (§10 question 6). The code is unreachable, so the remake does not need it.
+
+The noise functions [known: disassembly; §10 question 6]. Two lattice functions, each a 3 × 3 weighted sum of an integer
+hash of `n = x + 57·y` (`n ^= n << 13`; the centre ¼, the sides ⅛, the corners 1⁄16):
+
+- `NoiseGenerator_01::SmoothNoise` S 006b0f20 (Perlin's): `1 − (((n²·15731 + 789221)·n + 0x0208DD0D) & 0x07FFFFFF) / 2³⁰`.
+  The classic value noise it follows adds 0x5208DD0D and masks with 0x7FFFFFFF (−1 … 1); the original's constant and
+  mask, one hex digit short each, keep it between 0.875 and 1, so Perlin terrain is nearly flat [known; a bug].
+- `NoiseGenerator_11::SmoothNoise` S 006b11c0 (FBM's and multifractal's): `1 − (((n²·19417 + 189581)·n − 3421365) &
+  0x4B746F) / 3354521`, about −0.47 … 1.
+- `InterpolatedNoise` S 006b14f0 / S 006b15d0: the cell `(trunc x, trunc y)` plus the seed offsets, the four corners
+  blended linearly by the fractions.
+- `PerlinNoise::GetValue` S 006b16b0: `gain · Σ_{i < octaves} pow(persistence, i) · noise01(2^i·x, 2^i·y) + bias`
+  (`pow` by square and multiply, S 006b1460).
+- `FBMNoise::GetValue` S 006b1760: the point times `frequency`; `octaves − 1` terms `noise11 · weight` summed, the weight
+  starting at `amplitude` and multiplied by `gain` after each term; `gain · sum + bias`. Every term samples **the same
+  point** (no frequency step per octave), so the sum is one sample times a geometric series [known; a bug].
+- `MultiFractalNoise::GetValue` S 006b1800: a product from 1, `octaves − 1` times `product = noise11 · bias · weight ·
+  product`, the weight as FBM's, at the same point.
+
+The 8 parameters (+0x18): [0], [1] seed offsets added to the lattice cell; [2] octaves (the fault-line mode's number of
+faults); [3] Perlin's persistence; [4] FBM's and multifractal's frequency; [5] their first weight ("amplitude"); [6] Perlin's
+scale of the sum, FBM's weight factor and scale of the sum, multifractal's weight factor ("gain"); [7] Perlin's and FBM's
+bias, multifractal's factor per term ("offset") [known].
 
 ### 3.12 Editor overlay
 
@@ -1012,9 +1039,9 @@ resource step 2 and cap 7, the generator's bands and percentages (§3.11), CVar 
 | 3 | What the scene byte `Scene + 0x710` gates (cleared while the editor is shown, §3.1 step 3). Typed users: the constructor (1), `SetFlag710` S 00680110, and `RenderPreviewTexture` S 00681300, which saves, clears and restores it around the scene's `Update` and `Render`; `Scene::Update` S 006805e0 does not test it, so the reader is below `Render` | static: raw reads of `[scene + 0x710]` in the render path; live: a read watch on the byte for one frame |
 | 4 | Whether anything sets `NLogic::Edit.flags[0..2]`: no call of slot 12 exists in the decompiled image, so the free-fly camera's test of flag 1 (§2.1) never passes through that path. In a free game with ships the three bytes read 0 [live, 2026-10-12] | live: watch the three bytes `Edit + 5..7` with a write watch |
 | 5 | Whether map set-up or scripts set `batchEditing` by a path the static search does not see. Every use of the `Edit` accessor S 00695ea0 and of the typed field `System + 0x38` was read: slot 0 is called only by the editor's Buildings tool (S 00604dd0); the noise generator's sink (§2.6) is the one untyped holder left. In a running free game (a loaded save with ships) `SetBatchEditing` S 00538a60 was not called and `Edit + 4` read 0 [live, 2026-10-12] | live: watch the byte `Edit + 4` during a match start; static: the sink argument in the `CMapRenderer` constructor S 006890f0 |
-| 6 | The noise functions behind terrain modes 2 and 3 (`FBMNoise::GetValue` S 006b1760, `MultiFractalNoise::GetValue` S 006b1800), `PerlinNoise::GetValue`, and the meaning of the 8 noise parameters | static read of the three functions; low priority, unreachable code |
+| 6 | Answered (§3.11): the noise functions behind the terrain modes, `PerlinNoise::GetValue` S 006b16b0, `FBMNoise::GetValue` S 006b1760, `MultiFractalNoise::GetValue` S 006b1800 over the lattices S 006b0f20 / S 006b11c0, and the meaning of the 8 parameters [known: disassembly, 2026-12-11] | |
 | 7 | Answered (§3.13): the server works when created at run time: `CVarRemoteServer::ctor` S 0067e690 listens on 0.0.0.0:1234, answers `APP$DefaultApp`, registers CVars constructed afterwards (earlier ones through `RegisterVar` S 0067c760) and applies `CHANGE` [live, 2026-10-14]. Still open: why the patched executable (gate byte S 0088ca50 forced) did not start it, and thread safety | live: the patched executable with a breakpoint on S 0067c6d0 and S 0067e690 |
-| 8 | The resource-type argument of the three `AddResourceAtCell` calls in the `infoMap` pass (fish below 20, water in the two bands from 3000 to 9000): the decompile assigns the id to a register and passes a stack address (§3.11) | disassembly of S 006033d0 at the three call sites |
+| 8 | Answered (§3.11): the three `AddResourceAtCell` calls of the `infoMap` pass add `fish` 0x4012E5A3 (below 20) and ground water 0xA9676263 (the two bands from 3000 to 9000) [known: disassembly of S 006033d0 at the call sites, 2026-12-11] | |
 
 ---
 

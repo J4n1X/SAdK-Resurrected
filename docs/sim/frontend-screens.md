@@ -538,9 +538,10 @@ file is looked for as
 
 each next one only when the previous file does not exist. When the resulting path exists the texture is
 loaded, bound to the picture, the picture shown and the name stored. When none exists the stored name stays
-empty and the picture keeps its released texture and its visibility [inferred]. The shipped previews are
-128 × 128 pixels, 32 bit, one per
-map [known: files]; the layout shows the source rectangle (4, 4, 120, 120) in a 120 × 120 box.
+empty and the picture keeps its released texture and its visibility [inferred]; drawing that released texture is the
+likely cause of the crash DnG-AdK-Mapedit reports for a map without its `.bmp` [inferred]. The shipped previews are
+128 × 128 pixels, 32 bit, bottom-up, 2834 pixels per metre, with two zero bytes after the pixels (65,592 bytes), one per
+map [known: all 31 shipped files]; the layout shows the source rectangle (4, 4, 120, 120) in a 120 × 120 box.
 
 **Start** (`StartFreeGame` S 005e7350) [known], run by `Main::Update` after the panel's fade-out:
 
