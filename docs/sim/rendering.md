@@ -238,7 +238,7 @@ vector [known] S 006c0410.
 | `S2CG::CCharacter` | 0xbc [inferred, mapped struct] | animation (+0x80), movement (+0x84), per-type logic face (+0x88), queued animation (+0xa4), effects (+0xb0) | [known] S 006909f0 |
 | `S2CG::CharacterAnimation` | 0x6c [inferred, mapped struct] | model cache (+8), current track (+0xc), instance handle (+0x30), selection keys (+0x38, +0x3c, +0x40, +0x44), requested slot (+0x54), loop mode (+0x58), owner face (+0x60), one-shot playing (+0x64), idle sequencer (+0x68) | [known] S 006c64c0, S 006c6590 |
 | `ai::render::CharacterMovement` | 0x160 | fog visibility byte (+0x04, §3.7; [known]), previous and target position (+0x2c, +0x38), inverse duration (+0x48), logic position (+0x4c), render position (+0x58), world matrix (+0x64, copied by `CCharacter::Update`), rotation matrix (+0xa4), yaw / target yaw (+0xe4 / +0xe8), forward vector (+0xec), yaw previous / current / time (+0xf8 / +0xfc / +0x100), snap-yaw flag (+0x108), lateral offset (+0x10c, with its previous / current / time record up to +0x11c), height target (+0x120, the death sink and the carrier's boat) with its interpolated previous / current pair (+0x124 / +0x128, [animation-models.md](animation-models.md) §3.19), figure height (+0x24, read by `IsBelowWaterLevel` S 006c4820), the spline-step flag (+0x135, read only by the carrier's boat S 006c934d), route spline | [known] S 006c48c0 (disassembly), S 006c4f40, S 006909f0, S 00690bd0; [inferred] S 006c57b0 for the rest |
-| `S2CG::InstanceMesh` | 0x7c | object type (+4), id (+0xc), cell (+0x10), bounds, world matrix (+0x1c), colour (+0x5c), visibility byte (+0x6c; [TODO] not established: whether 1 means hidden or shown, read the constructor and the block's hide call S 006b4f80), handle (+0x70) | [inferred] mapped struct and ctor comment |
+| `S2CG::InstanceMesh` | 0x7c | object type (+4), id (+0xc), cell (+0x10), bounds, world matrix (+0x1c), colour (+0x5c), hidden (+0x6c, a dword: 1 hidden, set by the constructor S 006db570, so an instance starts hidden; written by vtable slot 0 `SetHidden` S 006db6c0, which also sets the instance's bit in its renderer's visible bit array to `hidden == 0`; read by slot 1 S 006db5f0) [known], handle (+0x70) | [inferred] mapped struct and ctor comment |
 | `ai::render::MapObjDef` | 0xbc | one `<LandscapeElement>` (§6.4) | [inferred] S 0068f200 |
 | `S2CG::EnvData` | 0x34 | background rgb, ambient rgb, light rgb, shadow intensity (+0x28), fog start and end (+0x2c, +0x30) | [inferred] S 006ae2e0 |
 | `S2CG::EnvSphere` | 0x44 | `EnvData` + centre x, z (+0x34), inner radius (+0x3c), outer radius (+0x40) | [inferred] S 006ae350 |
@@ -810,8 +810,9 @@ Three mechanisms:
    flat colour 0 (black), depth written [known, file and S 006b9d60]. **Block objects** are attached to the block
    of their cell divided by 4 (`CTerrainCellMgr::AddObject` S 006b7070): map objects, goods piles, flags and
    buildings. They are hidden unless the block is both in view and revealed (`TerrainCell::SetVisible`
-   S 006b4f80, which calls slot 0 of the object's vtable), except map objects whose type virtual returns 2
-   [known] S 006b4f80, S 006b7070. For a building (`S2CG::Building` vftable S 007fa79c, §3.9 "When a building
+   S 006b4f80, which calls slot 0 of the object's vtable), except objects whose hidden state (slot 1) is 2, which are
+   left as they are [known] S 006b4f80, S 006b7070; for a map object slot 1 is S 006db5f0, which returns
+   `InstanceMesh +0x6c` (§2.6). The writer of the state 2 is not found [TODO] S 006b4f80. For a building (`S2CG::Building` vftable S 007fa79c, §3.9 "When a building
    updates") slot 0 is `SetHidden` S 006aa320, which writes `hidden` (+0xc0), and slot 1 S 006ab260 returns that
    integer [known]. Of the three subclasses, `SacrificeBuilding` (S 007fa85c) and `FarmBuilding` (S 007fc06c)
    override slot 0 and call `Building::SetHidden` from it (S 006accd0 also shows or hides the sacrifice effect
