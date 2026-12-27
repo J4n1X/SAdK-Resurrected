@@ -522,6 +522,11 @@ Ties: the first cell in the cell vector (creation order) wins, because all compa
 S 00593ea0. The cost terms above are read line by line from S 00593ea0, S 00593aa0, S 00593b50, S 00593c20 and
 S 00593cd0 [known].
 
+**A need can wait for ever** (a bug of the original) [known]: a need handed to the ResourceSystem is not tried in a cell
+again while `placementPending` is set (S 00593ea0 returns for it), the ResourceSystem takes nothing off its queue while a
+request is in work (S 00590820), and a request no soldier can serve stays open (S 0059abb0). A player without soldiers and
+without a casern therefore never places its later ore, stone and gold needs, although its own cells would do.
+
 ### 3.5 Construction selection and the order pipeline
 
 **Selection** `NeedsConstruction::SelectConstruction` S 00593190, every 17 ticks, only when its own order slot
@@ -539,6 +544,10 @@ score(G) = (planned - existing)
          / max(existing, 0.2)
          * max(averageProductivity(G), 0.1)                   -- statistics, 1.0 when no producer exists
 ```
+
+An order the stock cannot pay for leaves no trace (S 00592b30), so the next selection picks the same good again; while the
+missing goods have no producer this holds up every other need (a bug of the original) [known; seen in the remake's port of
+the rule].
 
 `averageProductivity(G)` (`GetAverageProductivity` S 00592fa0, called from S 00593190) is the mean over the
 player's production units of `G` (§2.4), i.e. a building with an amount of 2 counts twice [known]. Each unit adds

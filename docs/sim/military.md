@@ -754,10 +754,19 @@ without a home starts its walk home (`NMovie::MoveToHome::Start` S 007776f0, the
 for a building of its own player on its cell (`FindBuildingAtOrNearest`, radius 0) or, failing that, one cell
 in direction 1 when that building's type has an entrance direction, and takes that building's entrance flag;
 otherwise an own flag on its cell. At that flag `OrderSystem::FindOrderForSoldier` S 00561cb0 picks an open
-order (§10 #9) and `AssignOrderToSettler` S 00562580 links the soldier to it as if a supplier had sent it; the
+order (its rule below) and `AssignOrderToSettler` S 00562580 links the soldier to it as if a supplier had sent it; the
 walk home is then not started. A soldier that afterwards still has no home, no order building and no ship
 stops (state 3); one that stood at a building leaves it (LeaveBuilding, 0x11); otherwise it starts towards its
 working place (slot 11 of §2.6).
+
+**Which order he takes** (`FindOrderForSoldier` S 00561cb0) [known]: the order index is walked as its update walks it
+(`village-buildings.md` §8): players in slot order, per player the categories in order, per category the entries in the
+order of their creation, per entry its goods networks; a category already served in this round is not skipped. The first
+match is taken. An entry matches when its network is the flag's walking net, when it asks for a soldier good, and when the
+soldier satisfies it (S 005619d0, asked with his own good): a promotion (categories 1 and 2) his kind up to his own level,
+a replacement (5) exactly his good and only a soldier with full life points (S 0065da70), an expedition (6) any soldier of
+his tribe, every other category any level of his kind. Within the entry the order is the one the index selects for the
+flag (S 00569500).
 
 `LeaveFight` (S 0065be90) [known]: unlink from the target's attacker / defender list, from the opponent and the
 group, delete every group that targets this soldier, reset the three cells to -1, `leftFight = true`,
@@ -1648,7 +1657,7 @@ of §2.3 are hashed with the player (`players-victory.md`).
 | 6 | Answered (§3.5, after Start): `GetAvailableAttackers` S 00575dc0, the reach factor S 00575320, the falloff S 00574fe0, `Military_IsTargetReachable` S 00575cb0, the path cache S 00575b70, `Military_ShouldAttackBySea` S 00576250 and the harbour lookups S 00574f70 / S 005b65d0 / S 005b5f50 re-read; they agree with `../navy-and-military.md` §3, with two precisions: the H2 limit is 25 cells in the reach factor and 24 in the reachability test, and a cache is emptied when the tick exceeds its stamp + 111 | — |
 | 7 | Answered: specified in `ai-player.md` (`MilitaryBuildingRanking` §3.8 step 5, the fight history in the attack fraction §3.12, attack watches §3.13). The military side only creates and deletes the watch: `Fight::SetTargetBuilding` S 00570760 is the only caller of the add S 0053be90, `Fight::dtor` S 00571790 the only caller of the remove S 0053bed0, and the watch's defence fraction is overwritten by `StartAttack` (§3.5 step 2) [known] | — |
 | 8 | Answered (§3.5.1 state 0xf, §3.6.2 rule 2): yes. A waiting soldier unbinds in the first tick in which the opposing list has no soldier with `leftFight == 0` and the defender list has had a member; the building is captured by an attacker already in the fight (0x29 → 0xd). With no attacker outside nobody captures [inferred]. In play the attack dialog does not let the player send more soldiers than can fight at once, so the case does not arise from the dialog [live, maintainer, 2026-10-12] | static: S 006594a0 case 0xf, S 005711c0, S 00571140, S 00570980 |
-| 9 | Open: how `OrderSystem::FindOrderForSoldier` S 00561cb0 chooses the order a homeless soldier takes at a flag on its way home (§3.5.1): which categories, which order of iteration, and whether the soldier's good or level must match. Known so far: it runs the order iterator from `NextPlayer` (clearing the served bytes) and ends with `Reset` (`village-buildings.md` §8) [TODO] | static: S 00561cb0 and the iterator functions S 00569170..S 00569840 |
+| 9 | Answered (§3.5.1, "Which order he takes"): the first order in the index's own order whose good the soldier satisfies in the flag's walking net | static: S 00561cb0, S 005619d0, S 00569500 |
 
 ## 11. Function reference
 

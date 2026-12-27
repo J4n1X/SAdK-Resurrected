@@ -110,7 +110,7 @@ Fields this subsystem owns. The tick fields `+0x24..+0x4d` and the config block 
 | +0x3ae | bool | leave completed (confirmed by the host or timed out) | 0 |
 | +0x3b0 | f32 | leave timeout countdown (s) | 0 |
 | +0x3b4 | list&lt;NetGUID&gt; | GUIDs of players who left the running match | empty |
-| +0x3c0 | ptr | chat sink (the game screen) | 0 |
+| +0x3c0 | ptr | chat sink: in a match the game screen; in the room the lobby's `WorldScreen` listens as well (`OnChannelChatReceived` S 004389d0) | 0 |
 | +0x3c4 | ptr | message sink: vtable `+0` join / leave notices (S 0040e3d0), `+4` the sync status (S 0040e3a0: only the translated `!DESYNC DETECTED` / `!RESYNC DETECTED` / `!NO SYNC START`), `+8` the kick notice (S 0040e370). In a match the sink is `nMenu::Game` (face Game+0x1c4, registered by `OnEnter` S 005eed00 before `BuildWorld`): all three slots are `ShowCommMessageAsLetter` S 005eb120, a type-8 letter to the local player entry (Game+0xfff4) through `PlayerMessages_SendLetterToPlayer` S 005c05b0. In the room it is the lobby's `WorldScreen` (vftable 007d6e98: slots 0 and 1 a chat line S 00431ba0, slot 2 an error S 004330c0) [known] | 0 |
 | +0x3c8 | i32 | **role** 0..4 (§3.3) | 0 |
 | +0x3cc | bool | StartLoading received (polled by the room screen) | 0 |

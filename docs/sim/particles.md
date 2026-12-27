@@ -198,7 +198,7 @@ Vtable [known] bytes S 007e5210: [0] vector deleting dtor S 004f05f0, [1] `Apply
 | +0x00 | particles drawn in the last `RenderAll` |
 | +0x04, +0x08 | effect `particle_shader.fx`, technique table (`Default`, `ffp`) |
 | +0x28 | dynamic vertex buffer "ParticleManager" (ring of 20000 vertices) |
-| +0x30 | atlas texture `[data]\gfx\particles_texture.tga` |
+| +0x30 | atlas texture `[data]\gfx\particles_texture.tga`, loaded with a single mip level (S 004e0c4c..S 004e0c5c, S 004e79f0) |
 | +0x74 | `TANGENT_LIGHT_VECTOR` value |
 | +0x80..+0x90 | effect handles `TANGENT_LIGHT_VECTOR`, `VOLUME_MIN`, `VOLUME_MAX`, `VOLUME_CENTER`, `VOLUME_EX` |
 | +0x94 | `time`: set to the scene's `gameTime` on every logic tick (`rendering.md` §4.2) |
@@ -361,8 +361,9 @@ A file with `spawn = 0` and `spawnVar = 0` (`ExplorePos`, `HitDamage`) starts al
 
 Seeding [known]: the params generator starts with `SetSeed(0x53a0)` for every emitter. `Particles::StartByIndex`
 and the Lua `createParticel` call `params.Reseed(randomSeed + trunc(x + y + z))` S 004f2c90 with the emitter's
-world position, **after** `Restart` (disassembly S 006964c0, S 005aca40); so the random numbers of the first cycle
-of a started effect depend only on the file, and those of the later re-draws (§3.5) also on the start position. The gate fire, the ship effects and
+world position, **after** `Restart` (disassembly S 006964c0, S 005aca40); so the ttl, spawn time, size and colour of the
+first cycle of a started effect depend only on the file, and the re-draws (§3.5) also on the start position; the start
+position and velocity are among the re-draws, being drawn again on every `Update` before birth (S 004f1703..S 004f171f). The gate fire, the ship effects and
 the lobby emitters are not reseeded.
 
 ### 3.5 Particle life cycle (`Particle::Update` S 004f16c0)
@@ -394,7 +395,9 @@ lifeT = t; ApplyCurves(t); return visible
 Consequences [inferred from the branches]:
 
 - `emitting` is the emitter's on/off switch: while it is 0 no particle is born and expired particles are retired;
-  particles in flight finish their cycle. Turning it on again re-arms retired particles one ttl later.
+  particles in flight finish their cycle. Turning it on again re-arms a retired particle at its next cycle boundary,
+  0 to 1 ttl later (`spawnTime += (loops + 1) * ttl`, S 004f17b3..S 004f17cb); a particle that was not yet born was
+  pushed back meanwhile and appears one to two ttl later (S 004f16f6) [known].
 - A particle keeps its `ttl` and `startSize` for its whole existence; position, velocity and colour are re-drawn at
   every new cycle (and the start position and velocity on every frame before birth, so the birth position follows
   a moving emitter, but a born particle does not).
@@ -500,6 +503,7 @@ displacement grow faster than linearly, `age * vel * f(t)`.
   equal). Inside a bucket the emitters are kept in **ascending** `d`.
 - `RenderAll` draws bucket 19 down to 0 (far buckets first) and each bucket from its head, i.e. near to far
   inside the bucket. The particles of an emitter are drawn far to near (§3.5).
+- The AABB is the one of the emitter's last update: `CullAndSortEmitters` runs before the update of `RenderAll`.
 - Emitters with the same pass share one `BeginPass`; a pass change ends the previous pass.
 
 ### 3.10 Vertex building
@@ -580,11 +584,19 @@ map. The expression `float3(0, VolumeMin.y, 0) / VolumeEx` is the shader's own p
 subtraction), copied as written.
 
 Sampler 1 of passes 1 and 2 is **never bound by the particle code** (the manager binds stage 0 only, and no code
-references `sphere_normal.tga`), so these passes light the sprite with whatever texture an earlier draw left on
-stage 1 [inferred: S 004dfdc0, S 004e0ad0 bind calls; string search]. `game/gfx/sphere_normal.tga` (512 × 512, a
+references `sphere_normal.tga`; S 004dfdc0, S 004e0ad0, string search) and is **empty** when they draw: the draws before
+unlink stage 1 (`LinkToStage(-1)` S 004e7520 sets a null texture; map border S 006a7400, end of the water pass
+S 006a6200, in the reflection view `CCharacterMgr::Render` S 00692e20), and the later ones use stage 0 only [known]. An
+empty stage reads (0, 0, 0, 1) in Direct3D 9 [inferred: its rule], so the directional factor is the same over the whole
+sprite, `-(TLV.x + TLV.y + TLV.z)`; with the shipped sun it is negative at camera pitches of 35, 45 and 60 for every
+turn [computed from the light of `daytimes.xml`], so what remains is the ambient light alone. `game/gfx/sphere_normal.tga` (512 × 512, a
 hemisphere normal map: centre (0, 0, 1), top of the image +y, right +x, alpha 1 inside the disc) matches the
-pass's texture coordinates exactly [known, file] and is the evident intent [inferred]. [TODO] what stage 1 holds in
-the running game (read the texture bound on stage 1 during `RenderAll`).
+pass's texture coordinates exactly [known, file] and is the evident intent [inferred].
+
+**Blending is done on 8-bit display values** [known]: the back buffer takes the desktop's format (S 004d3f70), no sRGB
+state is set (`SetDefaultStates` S 004d8c10) and the reflection target is A8R8G8B8 (S 006a64c0); so every draw is
+`round8(min(src * srcFactor + dst * dstFactor, 1))` on the stored values. A renderer that blends in linear light shows
+the additive passes darker and more saturated: N equal layers look like about N^0.45 of one.
 
 With the post processor the passes also write the view depth to the second render target (`COLOR_OUT` with
 `POSTFX`, `shared.inc`), and the whole particle pass is drawn twice per frame (`rendering.md` §4.3), each time
@@ -614,18 +626,18 @@ summarised from the functions named and were not all re-read line by line, so th
 | Owner | Effect | Start | Position, rotation | Stop |
 |---|---|---|---|---|
 | building fire points `Building::UpdateFireEffects` S 006abbb0 | `BuildingFire` | each frame: the first `round(points × (1 - hp ratio))` fire points burn (`StartByName(..., active 1, emitting 1, time, fire point, identity)`); the points are `FIRE_03`, `FIRE_06`, ... or five fallback points (below) | fire point position, identity | `Stop(true)` on the others |
-| building buffs `Building::Update` S 006abcf0 | `ShipSpeedUp` (four slots), `BuildingArmor`, `WorkerPause` | while the condition of its slot holds (`rendering.md` §3.9: mines without food need, armour, territory range, modified goods, production time, rest time); only without scaffold and with `showEffects` | building position, identity | `Stop(true)` |
+| building buffs `Building::Update` S 006abcf0 | `ShipSpeedUp` (four slots), `BuildingArmor`, `WorkerPause` | while the condition of its slot holds (`rendering.md` §3.9: mines without food need, armour, territory range, modified goods, production time, rest time); only without scaffold and with `showEffects` (`+0xc4`, the fog-visible flag, set by `SetFogVisible` S 006aa150) | building position, identity | `Stop(true)` |
 | demolition `Building::StartDemolition` S 006ab840 | `DemolitionDust`, or `SmallDemolitionDust` when bit 0x4 of the size mask (`+0x3c`) is clear: mines (8) and ship sites (16) | once | building | `Stop(false)` |
 | animation events `ParticleEvent::Start` S 006b05e0 | `<Particle start duration name slot>` of `buildings.xml`, `settler_animations.xml` | at the event time; the effect's start time is `desc.start / animScale + startTime` | the bone's world position plus `offset` turned by the bone's rotation, followed every tick (`ParticleEvent::Update` S 006b0710) | at `start + duration` `emitting = 0` and the event ends; `duration = 0`: `Stop(false)` at once |
 | effect movies `EffectMovieElement::Start` S 006c6bc0 | `effectMovies.xml` `particles=` | at the keyframe (below) | link transform | past the keyframe's end, or movie end |
-| soldiers `CharacterSoldier::Update` S 006c7f80 | `SoldierDamage`, `SoldierDefense`, `ArcherSpeed`, `BlindSoldier` | while the buff applies | right-hand bone (`SoldierDamage`), head (`BlindSoldier`), the figure's render position and rotation (`SoldierDefense`, `ArcherSpeed`), `animation-models.md` §3.10 | `Stop` while hidden, inside the building or riding a ship (`ArcherSpeed`: when its condition fails) |
+| soldiers `CharacterSoldier::Update` S 006c7f80 | `SoldierDamage`, `SoldierDefense`, `ArcherSpeed`, `BlindSoldier` | while the buff applies | right-hand bone (`SoldierDamage`), head (`BlindSoldier`), the figure's render position and rotation (`SoldierDefense`, `ArcherSpeed`), `animation-models.md` §3.10 | `Stop` when the condition fails, and for all four while hidden, inside the building or riding a ship |
 | settlers `CharacterMovement::Update` S 006c57b0 | `SettlerSpeed` | `emitting` while the settler moves and its speed flag is set: visible and the sacrifice-scaled speed of its kind above `gameConfig.settlerSpeed` (`CharacterMovement::UpdateLogic` S 006c4f40, per tick) | settler | |
 | carriers `CharacterCarrier::Update` S 006c9250 | `BoatFX` | `emitting` while moving on a boat | | |
-| ships `Ship::UpdateFxEmitter` S 006a4a20, `Ship_SpawnParticleEffect` S 006a5bf0 | `ShipFX` under way; `ShipSpeedUp` or `ShipSpeedDown` while the ship's speed byte `+0xfc` or `+0xfd` is set (caller `Ship::UpdateVisuals` S 006a5cc0, `animation-models.md` §3.17) | created with `emitting = 0`, `active = 1`, `Restart(time)`, no reseed; `emitting` while the owner says active | ship x, z at the water height; rotation about up by `angle - π/2` | |
+| ships `Ship::UpdateFxEmitter` S 006a4a20, `Ship_SpawnParticleEffect` S 006a5bf0 | `ShipFX` under way; `ShipSpeedUp` or `ShipSpeedDown` while the ship's speed byte `+0xfc` or `+0xfd` is set (caller `Ship::UpdateVisuals` S 006a5cc0, `animation-models.md` §3.17) | created with `emitting = 0`, `active = 1`, `Restart(time)`, no reseed; switched on in the same call when the ship sails; `emitting` while under way, the speed effect too; the speed flags are computed only while the ship moves | ship x, z at the water height; rotation about up by the interpolated yaw (the argument is `yaw + π/2`, the function takes `π/2` off) | hiding the ship releases `ShipFX` only |
 | projectiles `Projectile::SpawnNamedEffect` S 006a3980, `OnImpact` S 006a3af0 | `projectiles.xml` `flightPFX`, `impactPFX` | launch, impact | projectile | `ReleaseEffect` |
-| fights `Scene::OnFightStrike` (string reference S 006835e8) | `HitDamage` | per strike | the attacker's position, turned toward the target vertex | `Stop(false)` |
-| scene callbacks `Scene::OnSacrificeAppliedToCell` S 00681fd0, `OnSpawnTriggered` (S 0068216a) | sacrifice on a cell (the definition's `buffGfxName`), spawn trigger | callback; the sacrifice one-shot only on a cell the viewing player has explored | cell | `Stop(false)` |
-| Lua `gfx.createParticel(name, x, y [, dx, dy, dz])` S 005aca40 | any (`Spawning`, `AnimalSpawned`, `BuildingFireShort`, `WhiteSmokeShort`, ...) | script call | cell centre + offset, identity; `active = emitting = 1`, `autoDelete = 0` | self (one-shots with `maxLoops > 0`) |
+| fights `Scene::OnFightStrike` (string reference S 006835e8) | `HitDamage` | per strike | the **struck** soldier's position, turned toward the striker (S 00779980) or the projectile's source cell (S 00572fa0) | `Stop(false)` |
+| scene callbacks `Scene::OnSacrificeAppliedToCell` S 00681fd0, `OnSpawnTriggered` (S 0068216a) | sacrifice on a cell (the definition's `buffGfxName`); spawn trigger: the spawn type's effect (`sp_setParticleName`, `AnimalSpawned`, S 00682100) | callback; the sacrifice one-shot only on a cell the viewing player has explored | cell | `Stop(false)` |
+| Lua `gfx.createParticel(name, x, y [, dx, dy, dz])` S 005aca40 | any (`Spawning`, `BuildingFireShort`, `WhiteSmokeShort`, ...); of the shipped maps only `C08` calls it | script call | cell centre + offset, identity; `active = emitting = 1`, `autoDelete = 0` | self (one-shots with `maxLoops > 0`) |
 | lobby minigames (S 00512c28, S 0051836b) | `MGChess_Capture`, `MGDice_*` | game events | | |
 
 **Sacrifice callbacks of the scene** (`NLogic::CallbackReceiver` face, vtable S 007f8e24, `rendering.md` §3.2)
@@ -686,17 +698,19 @@ by `ProjectileTable::LoadProjectilesXml` S 006a4440 [known].
 **Building fire points** (`Building::InitFirePoints` S 006ac510, called only from the building constructor
 S 006acc23) [known]: the model nodes `FIRE_03`, `FIRE_06`, ... (the counter starts at 0 and adds 3 before each
 lookup: `XOR EDI,EDI` at S 006ac54f, `ADD EDI,3` at S 006ac551, loop back from S 006ac6c1) up to the first one
-the model lacks; `FIRE_00` is never a fire point. Only the military models have such nodes [known, files]; every
-other building gets five fallback points from the process-wide generator S 0088da38 (seed 0x5432ace0), two
+the model lacks; `FIRE_00` is never a fire point. The constructor makes the call only for types with
+`territoryBuilding` (+0xf5) or `catapult` (+0xb0) (S 006acc11..S 006acc23); a building of any other type has no fire
+point and never burns. Only the military models have such nodes [known, files], so the fallback serves the catapults
+alone: five points from the process-wide generator S 0088da38 (seed 0x5432ace0), two
 draws each: `x = cx + (2r − 1) · 0.4 · sx`, `z = cz + (2r − 1) · 0.4 · sz` over the world bounds, `y` = the
 centre's height. The generator advances in building creation order across the process. While a building sinks
-after its demolition `Building::Update` returns at once, so its fires keep burning unchanged (`rendering.md`
-§3.9).
+after its demolition `Building::Update` returns at once (`demolishProgress >= 0`), so the number of its fires stays; the
+fire points sink with it (S 006aa8d0, called at S 006aab47; `rendering.md` §3.9).
 
-The direct children `<PFX name link>` and `<Particle name position [timer]>` of `<Building>` in `buildings.xml`
-(`BlackSmoke`, `Fire`, `WhiteSmoke` at `Dummy0..2`; `GoldMineSpark`, `StarSpark`, `SteamPuff`, `Fire`,
-`StoneMineWork` at positions) have no loader identified [TODO]: no string `position` or `timer` exists in the
-binary [known: string search], `animation-models.md` §10 Q12 asks the same for `<PFX>`.
+Two kinds of entries in `buildings.xml` start nothing [known, file and string search]: the `<Particle name position
+[timer]>` children of `<Building>` (`GoldMineSpark`, `StarSpark`, `SteamPuff`, `Fire`, `StoneMineWork`) all stand inside
+XML comments, and the three `<PFX name link>` (`BlackSmoke`, `Fire`, `WhiteSmoke` at `Dummy0..2`) are children of
+`<Sacrifice name="DefaultSacrifice">` of `Bavarian_Spring`, a name the binary does not contain.
 
 ### 3.14 Effects on a freshly loaded map
 
@@ -721,7 +735,8 @@ S 0068ac10, table built by `CLandscape::ctor` S 0068ad40) [known]:
   [known: its references are the initialiser, the exit destructor and the two functions above].
 - Timing: every frame `CMapRenderer::Update` S 006888f0 calls the collection when there is a viewing player, then
   the spawn step. Collection runs when `now >= nextCheck` and no candidate is pending (`now` = the scene's
-  `realTime`, frame info +4; `nextCheck` starts at 0, so the first check is on the first frame).
+  `realTime`, frame info +4: despite its name the accumulated simulation time, `rendering.md` §2, so the interval shrinks
+  with the game speed and stands still in a pause; `nextCheck` starts at 0, so the first check is on the first frame).
 - Collection: `particleTime = now`; for every visible terrain block (4 × 4 cells, `rendering.md` §2.5), in the
   order of the visible list that the terrain culling built this frame (`CLandscape::UpdateVisibleCells`
   S 0068a4a0 → `GridQuadTree::Cull` S 006db440: a quadtree walk with the frustum and a horizon occlusion test;
@@ -749,8 +764,8 @@ S 0068ac10, table built by `CLandscape::ctor` S 0068ad40) [known]:
 **Gate fire** (`S2CG::Stargate::UpdateAnimation` S 006dc410, `CreateFireEffect` S 006dc310) [known]: on the first
 frame a gate map object (`map_objects.xml` type `gate`, `rendering.md` §3.11) is drawn while not hidden, it loads
 `Fire` (`LoadEffectByName`), sets `active = 1`, `Restart(realTime)` (frame info +4), `emitting = 1`, then
-`SetPosition(centre of the gate's world AABB)`; identity rotation, no reseed. It burns until the gate is destroyed
-(destructor S 006dc800 removes the emitter). Because `Restart` precedes `SetPosition`, the first-cycle start
+`SetPosition(centre of the gate's world AABB)`; identity rotation, no reseed. The gate's destructor S 006dbef0 leaves
+the emitter alone, so the fire outlives a gate removed in a match (S 006dc800 is the destructor of `StoneInstance`). Because `Restart` precedes `SetPosition`, the first-cycle start
 positions are drawn around the world origin; every particle re-draws its start position on each update until its
 birth (§3.5), and the first birth is at least `spawn + (spawn - spawnVar)` ≈ 0.22 s later, so no particle is
 born at the origin as long as the gate is in view during that time [inferred].
@@ -772,7 +787,7 @@ position at the start.
 **Lobby** (`Lobby::ParticleSystem::CreateEmitter` S 0051cfe0, `Render` S 0051ce20): the lobby building models
 carry KEX scene nodes named `pfx:<effect>` (`pfx:candle` several times in the tavern and town hall models,
 `pfx:fire`) [known, files `lobby/objects/*.KEX`]; that these names feed the lobby particle system's effect name is
-[inferred]. An emitter is loaded from `[data]\scripts\effects\<name>.pfx`, start time = the frame stamp in ms /
+[known] (S 00518e50, `lobby-world-client.md` §3.2). An emitter is loaded from `[data]\scripts\effects\<name>.pfx`, start time = the frame stamp in ms /
 1000, `SetTransform(node position, node rotation)`, fixed AABB (-75, -20, -75)..(75, 20, 75),
 `active = emitting = 1`, `Restart` [known]. Each frame the transform is pushed again and the emitter is updated and
 drawn at once with `RenderEmitter` S 004e0280 (fog off), outside the depth buckets [known]. [TODO] which data root `[data]` names in the lobby (the lobby data has no
@@ -823,7 +838,7 @@ data files.
 
 | File | Renderer | Frames | Atlas rect (px) | Count | Curves v/s/c/o | Pass | maxLoops | ttl | spawn | size | Started by |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `AnimalSpawned` | Decal | - | (259,3)-(343,87) | 30 | 1/0/0/3 | 3 | 1 | 4 | 0.05 | 1.5 | `spawnpoints.lua` |
+| `AnimalSpawned` | Decal | - | (259,3)-(343,87) | 30 | 1/0/0/3 | 3 | 1 | 4 | 0.05 | 1.5 | `spawnpoints.lua` (`sp_setParticleName`, S 00682100) |
 | `ArcherSpeed` | Decal | - | (259,3)-(343,87) | 30 | 1/0/0/3 | 3 | 0 | 2 | 0.2 | 1.5 | soldier buff (code) |
 | `BlackSmoke` | Decal | - | (128,0)-(256,128) | 72 | 1/3/1/3 | 2 | 0 | 5 | 0.02 | 4 | `buildings.xml` |
 | `BlindSoldier` | Decal | - | (64,32)-(92,64) | 19 | 1/4/0/4 | 2 | 0 | 2 | 0.1 | 1 | soldier buff (code) |
@@ -838,7 +853,7 @@ data files.
 | `CoalMineWork` | Decal | - | (64,32)-(92,64) | 50 | 1/3/0/1 | 2 | 0 | 5 | 0.01 | 4 | `buildings.xml` |
 | `DarkClouds` | Decal | - | (64,32)-(92,64) | 54 | 1/4/0/4 | 2 | 0 | 5 | 0.1 | 8 | `effectMovies.xml` |
 | `DemolitionDust` | Decal | - | (128,0)-(256,128) | 50 | 1/3/0/3 | 1 | 1 | 5 | 0.001 | 7 | demolition (code) |
-| `DestroyShip` | Decal | - | (64,32)-(92,64) | 54 | 1/4/0/4 | 2 | 0 | 5 | 0.1 | 8 | `effectMovies.xml`, `C05.lua` |
+| `DestroyShip` | Decal | - | (64,32)-(92,64) | 54 | 1/4/0/4 | 2 | 0 | 5 | 0.1 | 8 | `effectMovies.xml` (the `DestroyShip` of `C05.lua` is a script variable) |
 | `Explore` | Decal | - | (259,3)-(343,87) | 43 | 1/0/0/3 | 3 | 1 | 7 | 0.05 | 1.5 | `effectMovies.xml`, Lua |
 | `ExplorePos` | Decal | - | (259,3)-(343,87) | 43 | 1/0/0/3 | 3 | 1 | 7 | 0 | 1.5 | no reference found |
 | `FallingLeaves` | Decal | - | (64,0)-(92,32) | 20 | 1/0/0/0 | 0 | 1 | 1.5 | 0.005 | 0.3 | no reference found |
@@ -871,8 +886,8 @@ data files.
 | `SawSmoke` | Decal | - | (128,0)-(256,128) | 20 | 1/1/0/1 | 0 | 0 | 3 | 0.02 | 3 | `buildings.xml` |
 | `SettlerSpeed` | Decal | - | (64,32)-(96,64) | 30 | 1/1/0/1 | 0 | 0 | 1 | 0.2 | 0.4 | moving settler buff (code) |
 | `ShipFX` | GroundDecalAnimated | 16 | (0,512)-(32,480) | 54 | 0/1/0/3 | 0 | 0 | 2.3 | 0.2 | 0.2 | ship wake (code) |
-| `ShipSpeedDown` | Decal | - | (64,32)-(92,64) | 54 | 0/4/0/4 | 2 | 0 | 1.9 | 0.1 | 2 | `iconconfig.xml`, `sacrifices.lua` |
-| `ShipSpeedUp` | Decal | - | (259,3)-(343,87) | 70 | 1/0/0/3 | 3 | 0 | 4 | 0.05 | 1.5 | building buffs (code) |
+| `ShipSpeedDown` | Decal | - | (64,32)-(92,64) | 54 | 0/4/0/4 | 2 | 0 | 1.9 | 0.1 | 2 | ships (code, S 006a5cc0); the same name in `iconconfig.xml` and `sacrifices.lua` means other things |
+| `ShipSpeedUp` | Decal | - | (259,3)-(343,87) | 70 | 1/0/0/3 | 3 | 0 | 4 | 0.05 | 1.5 | building buffs, ships (code) |
 | `SmallDemolitionDust` | Decal | - | (128,0)-(256,128) | 50 | 1/3/0/3 | 1 | 1 | 5 | 0.001 | 5 | demolition (code) |
 | `SmelterFire` | TexAnim | 6 | (0,129)-(32,160) | 59 | 3/3/1/1 | 3 | 0 | 1.5 | 0.01 | 1.1 | `buildings.xml` |
 | `Smoke` | Decal | - | (128,0)-(256,128) | 50 | 1/3/0/3 | 1 | 0 | 5 | 0.02 | 4 | no reference found |
@@ -923,7 +938,8 @@ one-shot events (impacts, demolitions, animation events in progress) are not res
 - The particle system draws from its own generators only (each emitter's params generator; the static resource
   hint generator S 0088d47c); none of it touches the simulation's generator (`logic-core.md`) [known: the
   generators of §2.9 and §3.14].
-- The first-cycle values of an effect are a pure function of the file (seed 0x53a0 and the draws of the load).
+- The ttl, spawn time, size and colour of an effect's first cycle are a pure function of the file (seed 0x53a0 and the
+  draws of the load).
   Everything after depends on the frame cadence: unborn particles re-draw position and velocity on every
   `Update`, retired particles re-draw their position on every `Update`, `Update` runs only for active emitters in
   the frustum and twice per frame with the post processor. Two machines in the same match show different
@@ -953,9 +969,13 @@ one-shot events (impacts, demolitions, animation events in progress) are not res
   attribute. Sort particles far to near inside the emitter and emitters far to near (a plain sort is fine; the
   original's bucket order inside a bucket is near to far). Depth test on, depth write off, cull back faces
   (both triangles face the camera), no fog.
-- **Passes as materials.** 0: `blend_mix`, `ALBEDO = (ambient + light) * c.rgb * tex.rgb`, `ALPHA = c.a * tex.a`,
+- **Passes as materials.** The blend modes below give the original's picture only where the renderer blends display
+  values (§3.11), as Godot's Compatibility renderer does; Forward+ and Mobile blend in linear light, where the remake
+  draws the particles after the scene on the 8-bit target instead (`docs/remake/renderer.md` §16.2 in sadk-remake).
+  0: `blend_mix`, `ALBEDO = (ambient + light) * c.rgb * tex.rgb`, `ALPHA = c.a * tex.a`,
   unshaded; 3: `blend_add`, `ALBEDO = c.rgb * tex.rgb * c.a`, ignore `tex.a`; 1 and 2: `blend_mix` with the sphere
-  normal lighting of §3.11 (decide on `sphere_normal.tga` for sampler 1, §10); 5: alpha scissor at 0.5. Pass the
+  normal lighting of §3.11 (in the original's picture the ambient light alone, stage 1 being empty; or `sphere_normal.tga`
+  as evidently meant); 5: alpha scissor at 0.5. Pass the
   light and ambient of the environment as uniforms.
 - **Distance fade.** Multiply alpha by the fade of §3.10 with the environment's fog start and end; clamp the vertex
   colour to 0..1 before use (the original clamps when packing, which also clamps `colour × 20` curves).
@@ -970,9 +990,9 @@ one-shot events (impacts, demolitions, animation events in progress) are not res
 
 | # | Question | What would settle it |
 |---|---|---|
-| 1 | Which texture sampler 1 holds when passes 1 and 2 draw (§3.11) | running game: read the texture bound on stage 1 during `RenderAll` S 004dfdc0 (Frida hook on `SetTexture`) |
+| 1 | Answered: none, stage 1 is empty (§3.11, S 004e7520). Open only: that an empty stage reads (0, 0, 0, 1) on a given driver | a picture of the original's demolition dust: dark brown and flat, or lit from the sun's side |
 | 2 | Writer of `ParticleManager +0x98` (`disableAlphaBlend`) | static: writers of the byte; likely a debug CVar |
-| 3 | Loader (if any) of the direct `<PFX name link>` and `<Particle name position timer>` children of `<Building>` (§3.13) | static: readers of the `buildings.xml` building node besides `LoadAnimEvents` S 006867d0; running game: a gold mine's sparkle |
+| 3 | Answered: none exists and none is needed; the entries are comments or belong to a sacrifice the binary never reads (§3.13) | - |
 | 4 | The data root `[data]` of the lobby's emitter paths (§3.14) | static: the path resolver used in the lobby context |
 | 5 | Answered: never. `TreeInstance +0x124` is only ever written null (constructor S 006dca49, destructor S 006dc908; every `+0x124` store and LEA checked), so the emitter branch of `StartFalling` S 006dd050 is dead and `FallingLeaves` has no user | - |
 | 6 | The texture-transform values `ParticleManager +0x54/+0x58` written by `InitResources` (affect the `ffp` technique only) | static: disassembly of S 004e0ad0 near the texture size call |

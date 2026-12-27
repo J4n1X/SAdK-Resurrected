@@ -99,7 +99,7 @@ S 007f8f08), `NLogic::CallbackReceiver` (+0xc, vtable S 007f8e24), `S2CE::IDevic
 | +0x2c | float | shadow map quality | settings virtual +0x1c; 0 disables the shadow map; passed to `S2CE::ShadowManager::SetQuality` | [known] S 0067f500, S 0067f420, S 006810b0 |
 | +0x30, +0x34, +0x38 | int, u32, u32 | shadow technique, flags, caster mask | §3.13 | [known] S 0067f420 |
 | +0x48 | float | `gameTime` | time of the next logic tick (`NLogic::System +0x78`), stored on every logic tick | [known] S 00680550, S 006805e0 |
-| +0x4c | float | `realTime` | accumulated simulation time now (`+0x7c`), or a wall-clock sum | [known] S 0067f6b0 |
+| +0x4c | float | `realTime` | accumulated simulation time now (`+0x7c`), or a wall-clock sum; despite its name it runs with the game speed and stands still in a pause (S 00527070 adds frame time × speed) | [known] S 0067f6b0 |
 | +0x50 | float | tick length | copy of game config +4 (the tick interval) | [known] S 0067fb40 |
 | +0x54 | float | inverse tick length | `1 / (+0x50)`; the factor of the interpolation `1 - (gameTime - realTime) * (+0x54)` | [known] S 0067fb40, S 006805e0 |
 | +0x58 | float | frame delta | seconds | [known] S 0067f6b0 |
@@ -131,7 +131,7 @@ S 006aabe0, S 006aaab0.
 | S 0088d864 | `S2CG::SwarmMgr` | ambient flocks (birds, fish, bugs) |
 | `S2CG::ShipMgr::GetInstance` | `S2CG::ShipMgr` | ships |
 | S 0088d9ac | `S2CG::ProjectileTable` | projectile types (`projectiles.xml`) and the live projectile visuals |
-| S 008872f4 | `ai::render::MeshRenderer` | single meshes (ship status overlays and similar) |
+| S 008872f4 | `ai::render::MeshRenderer` | single meshes: the projectiles (`mesh_shader.fx`), ship status overlays and similar |
 | S 008872fc | `ai::render::DecalRenderer` | projected ground decals (selection markers and similar) |
 | S 00887300 | `ai::render::ParticleManager` | all particle emitters |
 | S 0088d988 | `S2CG::ShadowManager` | the shadow map |
@@ -296,7 +296,7 @@ and decals (no depth write) do not.
 | 4 | 0x010 | items (goods) |
 | 5 | 0x040 | animals, then ambient swarms |
 | 6 | 0x002 | ships |
-| 7 | 0x004 | single meshes (`MeshRenderer`) |
+| 7 | 0x004 | single meshes (`MeshRenderer`): projectiles, ship status overlays |
 | 8 | 0x080 | projected decals, with cull mode 1, then cull mode back to `currentPass` |
 | 9 | 0x020 | map, second part: `CMapRenderer::RenderObjectsAndWater` |
 | 10 | 0x100 | particles, with fog switched off around them |
@@ -374,7 +374,7 @@ named in the handler's mapped comment. Slots +0x28, +0x2c, +0x34 and +0x38 point
 | +0x18, +0x1c | flag created / removed | map object `z_flag_00`, or `z_harbor_flag_00` when the flag has a harbor reference (the id of the reference object at flag +0x168, read at +0x17c, is valid), tinted with the owner's colour; register with the item manager (goods stacks at the flag) | S 00682ca0, S 00682de0 |
 | +0x20 | settler created | `CCharacterMgr::CreateCharacter` | S 0067f0f0 |
 | +0x24 | settler removed | destroy the character, if one exists | S 0067f120 |
-| +0x30 | fight strike | one-shot particle effect `HitDamage` at the attacker's position, turned toward the target vertex | S 00683530 |
+| +0x30 | fight strike | one-shot particle effect `HitDamage` at the **struck** soldier's position, turned toward the striker or the projectile's source cell | S 00683530 |
 | +0x3c, +0x40 | street added / removed | `StreetSet::AddStreetFromRoute` / remove and detach characters | S 0067f150, S 0067f160 |
 | +0x44 | street upgraded | `StreetSet::PromoteStreetToKind1` (texture set 1, §3.12) | S 0067f1a0 |
 | +0x48, +0x4c | deposit added / removed | map object of the deposit's gfx name; occupancy bit | S 006815e0, S 00681650 |
@@ -389,7 +389,7 @@ named in the handler's mapped comment. Slots +0x28, +0x2c, +0x34 and +0x38 point
 | +0x84 | ship removed | `ShipMgr::RemoveShip` | S 0067f310 |
 | +0x88, +0x8c | harbor place created / removed | map object `z_harbor_00` at the harbor cell | S 00682ec0, S 00682fa0 |
 | +0x90, +0x94 | sea route created / removed | map object `RouteBuoy` at the first (and, with both end references valid, last) path cell; route decal when the path has more than one cell | S 00683040, S 00683260 |
-| +0x98 | projectile source set | kinds 0, 2, 3: a render projectile from the source settler's template, launched at `gameTime`; kind 1 (catapult [inferred]): the logic projectile is bound to the render projectile the source building already owns | S 00681780 |
+| +0x98 | projectile source set | kinds 0, 2, 3: a render projectile from the source settler's template, launched at `gameTime`; kind 1 (the catapult): the logic projectile is bound to the render projectile the source building already owns | S 00681780 |
 | +0x9c | projectile removed | remove the render projectile (kind 1: play its impact at `gameTime` first) | S 0067f340 |
 | +0xa0, +0xa4 | sacrifice started / removed | `SacrificeBuilding::StartEffect` S 006ace00 (the definition's movie, back-dated by the ticks already run, `particles.md` §3.13) / stop the building's movie | S 00681850, S 00681890 |
 | +0xa8, +0xb0 | sacrifice research / wait for goods | effect movies `sacrificeResearchGfx` (back-dated by the research's absolute start tick, S 006acf70) / `sacrificeWaitForGoodsGfx` (S 006ad050) | S 006818d0, S 00681900 |
@@ -1309,15 +1309,16 @@ burning = toInt((1 - Hitpoints::GetRatio()) * firePointCount + 0.5)        // to
 at S 006ac551, the loop back from S 006ac6c1), up to the first name the model lacks; each node's matrix times the
 building's world matrix gives the point. `FIRE_00` is never a fire point. The shipped files number their nodes
 `FIRE_00` upward without gaps, and only the military models (guard house, watchtower, fortress or stronghold,
-castle of each tribe, with their `LOD0` files) have any [known, files], so every other building takes the
-fallback: 5 points, two draws each from a process-wide generator with the static seed 0x5432ace0 (S 0088da38,
+castle of each tribe, with their `LOD0` files) have any [known, files]. The constructor calls `InitFirePoints` only
+for types with `territoryBuilding` (+0xf5) or `catapult` (+0xb0) (S 006acc11..S 006acc23), so the fallback serves the
+catapults alone and any other building has no fire point: 5 points, two draws each from a process-wide generator with the static seed 0x5432ace0 (S 0088da38,
 built on first use): `x = cx + (2r − 1) · 0.4 · sx`, `z = cz + (2r − 1) · 0.4 · sz` with centre `c` and size `s`
 of the world bounds, `y` = the centre's height. `InitFirePoints` is called only from the building constructor
 (S 006acc23), so the generator advances in building creation order across the whole process.
 
-**Effects in `Building::Update`** (S 006abcf0) [known]: nothing runs while `demolishProgress > 0`, so the
-fires keep burning unchanged while the building sinks. The buffs run only when the building has no scaffold and
-`showEffects` is set; each starts its effect at the building's position with identity rotation (the identity
+**Effects in `Building::Update`** (S 006abcf0) [known]: nothing runs while `demolishProgress >= 0`, so the
+number of fires stays while the building sinks, and the fires sink with it (S 006aa8d0, above). The buffs run only when
+the building has no scaffold and `showEffects` is set (`+0xc4`, the fog-visible flag, `SetFogVisible` S 006aa150); each starts its effect at the building's position with identity rotation (the identity
 quaternion S 008828d4, so buffs, fires and dust stand upright in world space and do not turn with the building's
 heading) (`StartByName(name, active 1, emitting 1, time, position, identity)`) while its condition holds and stops it
 (`Stop(true)`) otherwise:
@@ -1387,7 +1388,7 @@ instance receives (S 006a2bf0), drawn in pass `RenderAddOns` [inferred]: `house_
 weighted bones (two in the `Low*` techniques), `rgb = D * tex0.rgb`, `a = tex0.a`, no alpha test, `CalcFOW`
 [known, file]; texture `<Production texture>`, mesh and skeleton at `<Production scale>` (S 006d4060).
 
-**Catapult** [inferred] S 006d6000..S 006d65c0: bones `ROTATE`, `ARM_ROTATE` and `BULLET_POS` [known, strings
+**Catapult** [known] S 006d6000..S 006d65c0: bones `ROTATE`, `ARM_ROTATE` and `BULLET_POS` [known, strings
 in S 006d65c0]; yaw interpolated toward the logic direction, arm angular speed 3.0.
 
 ### 3.10 Settlers: models, colours, movement, animation
@@ -1593,7 +1594,7 @@ alpha reference is 0.5 for all of them; blending always turns depth writes off:
 |---|---|---|---|
 | 0 (default) | on | off | |
 | 1 | on | `SrcAlpha / InvSrcAlpha` | |
-| 2 | off | **additive** `SrcAlpha / One` | fog off for the draw and the per-instance path forced (`InstanceMeshRenderer::Render` S 006b8ec0) |
+| 2 | off | **additive** `SrcAlpha / One` | fog off for the draw and the per-instance path forced (`InstanceMeshRenderer::Render` S 006b8ec0), whose `alpha = 1 − (d² − fogStart²)/(fogEnd² − fogStart²)` per instance takes the fog's place (S 006b8600) |
 
 `map_objects.xml` says the same in its header comment. The shipped mode-2 elements are glows and fog sheets
 (`fogHighland_00/01`, `lavafog1..4`, all with `doodads_shader.fx`): drawn opaquely they show as flat grey discs.
@@ -1752,8 +1753,9 @@ owner's matrix (owner vtable slot 0) every frame (ctor S 006a3720, `Update` S 00
 translation of that matrix at launch. Owners: a soldier (kinds 0, 2, 3; the character's per-type logic face +0x88,
 slot 0x24, through `Scene::OnProjectileSourceSet` S 00681780), launched at once; the catapult (kind 1;
 `CatapultBuilding` +0x21c, created on animation kind 4 in `PlayOneShotAnimation` S 006d6510), launched when the arm
-reaches its limit (`CatapultBuilding::Update` S 006d6000). [TODO] which matrix the soldier face returns (bone or
-body). The `projectiles.xml` records are the `<Projectile>` children of the root in file order (`LoadProjectilesXml`
+reaches its limit (`CatapultBuilding::Update` S 006d6000). The soldier's
+face returns the matrix of his link bone (S 006c7a10), not the body's. Animation kind 4 is the catapult worker's turn
+toward the target, not the shot: the stone lies in the arm while the catapult turns. The `projectiles.xml` records are the `<Projectile>` children of the root in file order (`LoadProjectilesXml`
 S 006a4440; `name` only sets a type index that `AddProjectile` does not use), and the record is chosen by the
 logic type (0 → record 1, 1 → 0, 2 → 3, 3 → 2); flight time = flight ticks × 0.1 s; ballistic arc with gravity
 2.44269 for the catapult stone (type 1, S 00881a10) and 1.4715 otherwise, horizontal speed `distance / T`,
@@ -1773,7 +1775,7 @@ is pending, one random cell is drawn in every visible block that is revealed (`T
 explored by the viewing player and holds a ground resource (amount not 0) of the good that the name `IronOre`,
 `Gold`, `Coal`, `Stone` or `Gemstones` resolves to becomes a candidate with the effect `Resource_<good name>`;
 on the shipped maps that is gemstones only (`particles.md` §3.14). With at least one candidate the next check
-follows after a random whole number of seconds in `ResourceFX minTime..maxTime`, with none after one in
+follows after a random whole number of seconds of simulation time in `ResourceFX minTime..maxTime`, with none after one in
 `minTime / 2..minTime`. The spawn step then plays the one-shot particle effect of one random candidate and clears
 the candidate list.
 

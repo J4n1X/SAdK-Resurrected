@@ -936,8 +936,8 @@ byte +0x58 set, so `Item::Update` S 006d0720 returns at once for it and never re
   sacrifice-scaled hit damage exceeds the property's `hitDamage`, `SoldierDefense` at the figure's render
   position while the sacrifice-scaled armour exceeds the property's `armor`, `BlindSoldier` at the head matrix
   for a ranged soldier while `AdjustRangedHitChance` gives ≥ 1, `ArcherSpeed` at the figure's render position for
-  a ranged soldier while its attack-time entry differs from the good's `+0x9c`; the first three are stopped
-  while the figure is hidden, inside its building or riding a ship, `ArcherSpeed` whenever its condition fails.
+  a ranged soldier while its attack-time entry differs from the good's `+0x9c`; each stops when its condition
+  fails, and all four while the figure is hidden, inside its building or riding a ship.
   **[known]**
 - **Carrier** (S 006c9250, `UpdateAttachedItem` S 006c8ee0) **[known]**: on a water street with a boat, take the
   street's boat item (placed by `boatOffset`, sunk by `draft * 0.7`; the item is never hidden again, so the boat stays
@@ -1885,7 +1885,7 @@ palettes' random source.
 | 9 | The vertex declarations per object class (settlers S 00881670, buildings, items) and so the exact `.mshraw` vertex layouts. | Read the declaration tables (data bytes) and `VertexLayout::Init`. |
 | 10 | Construction-site display: how the `frame` mesh and the construction progress (`Building::Update` S 006abcf0 stores `1 - remaining` with its time) are drawn. | Static read of `GetConstructionClipPlane` and the building renderer. |
 | 11 | Answered [known]: `PLAYER_COLOR_WEIGHT` is the index of the mesh subset being drawn, set by `S2CG::Ship::OnMaterialChange` S 006a49b0 from the index `SkinnedMeshRenderer::RenderInstances` S 0076e8a0 passes; `PLAYER_COLOR` is the owner's colour entry, set in `Ship::BeginRender` S 006a4ae0. The shipped ships have two subsets: hull 0, sail 1. | — |
-| 12 | Do the `<PFX name link>` and `<Sacrifice name>` children of `<Building>` (§6.4) belong to this subsystem's loader or to another one? | Static: string references to `PFX` and `Sacrifice`. |
+| 12 | Answered: to none. The three `<PFX name link>` are children of the one `<Sacrifice name="DefaultSacrifice">` (`Bavarian_Spring`), a name the binary does not contain (`particles.md` §3.13). | - |
 | 13 | How a `.psd` / `.bmp` texture name in a material resolves to a shipped file. | Static read of the mesh managers' `AcquireTexture` / `GetOrLoadTexture`. |
 | 14 | `<Production scale>` reaches `AnimResMgr::LoadAnimation` S 004de400 as its `float unitScale` argument, the unit scale at +0x30 of the engine's 0x34-byte load parameter block **[inferred]**: S 006d3880 reads the attribute with a float getter into the production record and passes that field; the third parameter is a float pushed raw by other callers (disassembly of S 006de030), the same function passes the bit pattern of 1.0 for the door animations, and S 006d3880 calls no float-to-int helper. | Confirm with the disassembly of the call in S 006d3880. |
 | 15 | What the palette atlas holds where no palette was copied (the 5.9 % bleed of slot 15 and the texels sampled by index-map texels of file R = 0, §3.15 parts 1 and 7): the atlas texture is created through `CTexture` vtable `+0x2c (1024, 1024, A8R8G8B8, 1, 0)`; whether the pool or the code clears it is not read. | Static read of the texture creation path of S 004ee7e0 (`CreateD3DTexture`); or a dump of the atlas in the running game. |
